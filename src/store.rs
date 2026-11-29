@@ -18,7 +18,9 @@ pub fn home() -> PathBuf {
     if let Ok(h) = std::env::var("GITPORT_HOME") {
         return PathBuf::from(h);
     }
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".gitport")
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".gitport")
 }
 
 pub fn store_dir() -> PathBuf {
@@ -96,7 +98,8 @@ impl Db {
         self.packages.iter().find(|p| p.name == name)
     }
     pub fn find(&self, name_or_id: &str) -> Option<&Installed> {
-        self.get(name_or_id).or_else(|| self.packages.iter().find(|p| p.id == name_or_id))
+        self.get(name_or_id)
+            .or_else(|| self.packages.iter().find(|p| p.id == name_or_id))
     }
     pub fn upsert(&mut self, i: Installed) {
         self.packages.retain(|p| p.name != i.name);
@@ -120,19 +123,28 @@ pub struct Config {
 
 impl Config {
     pub fn load() -> Config {
-        std::fs::read_to_string(home().join("config.toml")).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
+        std::fs::read_to_string(home().join("config.toml"))
+            .ok()
+            .and_then(|t| toml::from_str(&t).ok())
+            .unwrap_or_default()
     }
 }
 
 pub fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Make a tree read-only (best effort) so run-time writes into a pinned checkout fail loudly.
 pub fn make_readonly(dir: &std::path::Path) {
     #[cfg(unix)]
     {
-        let _ = std::process::Command::new("chmod").args(["-R", "a-w"]).arg(dir).status();
+        let _ = std::process::Command::new("chmod")
+            .args(["-R", "a-w"])
+            .arg(dir)
+            .status();
     }
     #[cfg(not(unix))]
     let _ = dir;
@@ -141,7 +153,10 @@ pub fn make_readonly(dir: &std::path::Path) {
 pub fn make_writable(dir: &std::path::Path) {
     #[cfg(unix)]
     {
-        let _ = std::process::Command::new("chmod").args(["-R", "u+w"]).arg(dir).status();
+        let _ = std::process::Command::new("chmod")
+            .args(["-R", "u+w"])
+            .arg(dir)
+            .status();
     }
     #[cfg(not(unix))]
     let _ = dir;

@@ -37,7 +37,10 @@ pub fn resolve(ns: &str, name: &str) -> Result<Resolved> {
     let url = format!("{}/api/v1/resolve/@{ns}/{name}", base());
     match agent().get(&url).call() {
         Ok(r) => r.into_json().context("decoding registry response"),
-        Err(ureq::Error::Status(404, _)) => bail!("@{ns}/{name} is not in the registry ({}). Try gh:{ns}/<repo> directly.", base()),
+        Err(ureq::Error::Status(404, _)) => bail!(
+            "@{ns}/{name} is not in the registry ({}). Try gh:{ns}/<repo> directly.",
+            base()
+        ),
         Err(e) => bail!("registry unreachable ({url}): {e}"),
     }
 }
@@ -58,12 +61,22 @@ pub fn overlay(host: &str, owner: &str, repo: &str, subdir: &str) -> Option<Stri
             }
         }
     }
-    let key = if subdir.is_empty() { format!("{host}/{owner}/{repo}") } else { format!("{host}/{owner}/{repo}/{subdir}") };
-    crate::embedded::OVERLAYS.iter().find(|(k, _)| k.eq_ignore_ascii_case(&key)).map(|(_, v)| v.to_string())
+    let key = if subdir.is_empty() {
+        format!("{host}/{owner}/{repo}")
+    } else {
+        format!("{host}/{owner}/{repo}/{subdir}")
+    };
+    crate::embedded::OVERLAYS
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(&key))
+        .map(|(_, v)| v.to_string())
 }
 
 pub fn search(q: &str, kind: Option<&str>, limit: u32) -> Result<serde_json::Value> {
-    let mut req = agent().get(&format!("{}/api/v1/search", base())).query("q", q).query("limit", &limit.to_string());
+    let mut req = agent()
+        .get(&format!("{}/api/v1/search", base()))
+        .query("q", q)
+        .query("limit", &limit.to_string());
     if let Some(k) = kind {
         req = req.query("kind", k);
     }
@@ -75,9 +88,15 @@ pub fn search(q: &str, kind: Option<&str>, limit: u32) -> Result<serde_json::Val
 
 pub fn reindex(repo: &str, subdir: &str) -> Result<serde_json::Value> {
     let url = format!("{}/api/v1/reindex", base());
-    match agent().post(&url).send_json(serde_json::json!({ "repo": repo, "subdir": subdir })) {
+    match agent()
+        .post(&url)
+        .send_json(serde_json::json!({ "repo": repo, "subdir": subdir }))
+    {
         Ok(r) => Ok(r.into_json()?),
-        Err(ureq::Error::Status(code, r)) => bail!("registry refused ({code}): {}", r.into_string().unwrap_or_default()),
+        Err(ureq::Error::Status(code, r)) => bail!(
+            "registry refused ({code}): {}",
+            r.into_string().unwrap_or_default()
+        ),
         Err(e) => bail!("registry unreachable: {e}"),
     }
 }

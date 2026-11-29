@@ -202,7 +202,7 @@ describe("HTML pages", () => {
   it("renders home, search, package and not-indexed pages with escaping", async () => {
     await reindex({ repo: "acme/tools" });
     const home = await (await req("/")).text();
-    expect(home).toContain("npx gitport add owner/repo");
+    expect(home).toContain("npx @gitport/cli add owner/repo");
     expect(home).toContain("curl -fsSL https://gitport.works/install.sh | sh");
     expect(home).toContain("github-mcp");
 
@@ -217,7 +217,7 @@ describe("HTML pages", () => {
     expect(body).not.toContain("<b>for</b>");
     expect(body).not.toContain('href="javascript:');
     expect(body).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
-    for (const c of ["gitport add gh:Acme/Tools", "npx gitport add gh:Acme/Tools", "--client claude-code", "--client cursor", "--client vscode", "Grade B", "api.github.com", "GITHUB_TOKEN", "registry.npmjs.org"])
+    for (const c of ["gitport add gh:Acme/Tools", "npx @gitport/cli add gh:Acme/Tools", "--client claude-code", "--client cursor", "--client vscode", "Grade B", "api.github.com", "GITHUB_TOKEN", "registry.npmjs.org"])
       expect(body).toContain(c);
 
     const missing = await req("/someone/else");

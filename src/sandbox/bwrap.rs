@@ -8,9 +8,23 @@ use std::process::Command;
 pub struct Bwrap;
 
 const ETC_FILES: &[&str] = &[
-    "/etc/ssl", "/etc/ca-certificates", "/etc/pki", "/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf",
-    "/etc/passwd", "/etc/group", "/etc/localtime", "/etc/alternatives", "/etc/ld.so.cache", "/etc/ld.so.conf",
-    "/etc/ld.so.conf.d", "/etc/gai.conf", "/etc/host.conf", "/etc/mime.types", "/etc/os-release",
+    "/etc/ssl",
+    "/etc/ca-certificates",
+    "/etc/pki",
+    "/etc/resolv.conf",
+    "/etc/hosts",
+    "/etc/nsswitch.conf",
+    "/etc/passwd",
+    "/etc/group",
+    "/etc/localtime",
+    "/etc/alternatives",
+    "/etc/ld.so.cache",
+    "/etc/ld.so.conf",
+    "/etc/ld.so.conf.d",
+    "/etc/gai.conf",
+    "/etc/host.conf",
+    "/etc/mime.types",
+    "/etc/os-release",
 ];
 
 impl Backend for Bwrap {
@@ -24,7 +38,14 @@ impl Backend for Bwrap {
         }
         which::which("bwrap").context("`bwrap` not found; install bubblewrap (apt install bubblewrap / dnf install bubblewrap)")?;
         let ok = Command::new("bwrap")
-            .args(["--ro-bind", "/", "/", "--unshare-all", "--die-with-parent", "true"])
+            .args([
+                "--ro-bind",
+                "/",
+                "/",
+                "--unshare-all",
+                "--die-with-parent",
+                "true",
+            ])
             .stderr(std::process::Stdio::null())
             .status()
             .map(|s| s.success())
@@ -49,13 +70,21 @@ impl Backend for Bwrap {
             a.push("--new-session".into()); // blocks TIOCSTI terminal injection
         }
         let ro = |a: &mut Vec<String>, p: &Path| {
-            a.extend(["--ro-bind-try".into(), p.display().to_string(), p.display().to_string()]);
+            a.extend([
+                "--ro-bind-try".into(),
+                p.display().to_string(),
+                p.display().to_string(),
+            ]);
         };
         a.extend(["--ro-bind".into(), "/usr".into(), "/usr".into()]);
         for d in ["bin", "sbin", "lib", "lib64", "lib32"] {
             let host = Path::new("/").join(d);
             if let Ok(target) = std::fs::read_link(&host) {
-                a.extend(["--symlink".into(), target.display().to_string(), host.display().to_string()]);
+                a.extend([
+                    "--symlink".into(),
+                    target.display().to_string(),
+                    host.display().to_string(),
+                ]);
             } else if host.exists() {
                 ro(&mut a, &host);
             }
@@ -63,7 +92,14 @@ impl Backend for Bwrap {
         for e in ETC_FILES {
             ro(&mut a, Path::new(e));
         }
-        a.extend(["--proc".into(), "/proc".into(), "--dev".into(), "/dev".into(), "--tmpfs".into(), "/tmp".into()]);
+        a.extend([
+            "--proc".into(),
+            "/proc".into(),
+            "--dev".into(),
+            "/dev".into(),
+            "--tmpfs".into(),
+            "/tmp".into(),
+        ]);
         for t in &s.toolchain {
             ro(&mut a, t);
         }
@@ -71,7 +107,16 @@ impl Backend for Bwrap {
             ro(&mut a, r);
         }
         let pkg = s.pkg_dir.display().to_string();
-        a.extend([if s.pkg_writable { "--bind" } else { "--ro-bind" }.into(), pkg.clone(), pkg]);
+        a.extend([
+            if s.pkg_writable {
+                "--bind"
+            } else {
+                "--ro-bind"
+            }
+            .into(),
+            pkg.clone(),
+            pkg,
+        ]);
         for w in [&s.home, &s.tmp].into_iter().chain(s.write.iter()) {
             let w = w.display().to_string();
             a.extend(["--bind".into(), w.clone(), w]);

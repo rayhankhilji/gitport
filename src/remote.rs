@@ -32,23 +32,61 @@ pub struct ProviderInfo {
 }
 
 pub const PROVIDERS: &[ProviderInfo] = &[
-    ProviderInfo { id: "boat", status: "experimental", key: "BOAT_API_KEY", docs: "https://docs.boat.dev/api/v1" },
-    ProviderInfo { id: "agent37", status: "experimental", key: "AGENT37_API_KEY", docs: "https://www.agent37.com/docs" },
-    ProviderInfo { id: "e2b", status: "planned", key: "E2B_API_KEY", docs: "https://e2b.dev/docs" },
-    ProviderInfo { id: "daytona", status: "planned", key: "DAYTONA_API_KEY", docs: "https://www.daytona.io/docs" },
-    ProviderInfo { id: "cloudflare", status: "planned", key: "CLOUDFLARE_API_TOKEN", docs: "https://developers.cloudflare.com/sandbox/" },
+    ProviderInfo {
+        id: "boat",
+        status: "experimental",
+        key: "BOAT_API_KEY",
+        docs: "https://docs.boat.dev/api/v1",
+    },
+    ProviderInfo {
+        id: "agent37",
+        status: "experimental",
+        key: "AGENT37_API_KEY",
+        docs: "https://www.agent37.com/docs",
+    },
+    ProviderInfo {
+        id: "e2b",
+        status: "planned",
+        key: "E2B_API_KEY",
+        docs: "https://e2b.dev/docs",
+    },
+    ProviderInfo {
+        id: "daytona",
+        status: "planned",
+        key: "DAYTONA_API_KEY",
+        docs: "https://www.daytona.io/docs",
+    },
+    ProviderInfo {
+        id: "cloudflare",
+        status: "planned",
+        key: "CLOUDFLARE_API_TOKEN",
+        docs: "https://developers.cloudflare.com/sandbox/",
+    },
 ];
 
 pub fn provider(id: &str) -> Result<Box<dyn Remote>> {
     let info = PROVIDERS.iter().find(|p| p.id == id).with_context(|| {
-        format!("unknown remote {id:?}; known: {}", PROVIDERS.iter().map(|p| p.id).collect::<Vec<_>>().join(", "))
+        format!(
+            "unknown remote {id:?}; known: {}",
+            PROVIDERS
+                .iter()
+                .map(|p| p.id)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     })?;
     if info.status == "planned" {
         bail!("remote provider {id:?} is planned but not implemented yet (see docs/ROADMAP.md). Contributions welcome: src/remote.rs");
     }
-    let key = crate::secrets::resolve(&[info.key.to_string()]).0.remove(info.key).with_context(|| {
-        format!("no API key for {id}: run `gitport secret set {}` (get one at {})", info.key, info.docs)
-    })?;
+    let key = crate::secrets::resolve(&[info.key.to_string()])
+        .0
+        .remove(info.key)
+        .with_context(|| {
+            format!(
+                "no API key for {id}: run `gitport secret set {}` (get one at {})",
+                info.key, info.docs
+            )
+        })?;
     Ok(match id {
         "boat" => Box::new(Boat { key }),
         "agent37" => Box::new(Agent37 { key }),
@@ -57,12 +95,17 @@ pub fn provider(id: &str) -> Result<Box<dyn Remote>> {
 }
 
 fn http() -> ureq::Agent {
-    ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(Duration::from_secs(660)).build()
+    ureq::AgentBuilder::new()
+        .try_proxy_from_env(true)
+        .timeout(Duration::from_secs(660))
+        .build()
 }
 
 fn err(e: ureq::Error) -> anyhow::Error {
     match e {
-        ureq::Error::Status(c, r) => anyhow::anyhow!("HTTP {c}: {}", r.into_string().unwrap_or_default()),
+        ureq::Error::Status(c, r) => {
+            anyhow::anyhow!("HTTP {c}: {}", r.into_string().unwrap_or_default())
+        }
         e => anyhow::anyhow!("{e}"),
     }
 }
@@ -140,7 +183,9 @@ impl Remote for Agent37 {
     }
     fn exec(&self, id: &str, cmd: &str) -> Result<ExecOut> {
         let v: serde_json::Value = http()
-            .post(&format!("https://sandbox.agent37.app/v1/instances/{id}/exec"))
+            .post(&format!(
+                "https://sandbox.agent37.app/v1/instances/{id}/exec"
+            ))
             .set("X-Agent37-Key", &self.key)
             .send_json(serde_json::json!({ "command": cmd }))
             .map_err(err)?
@@ -165,17 +210,30 @@ pub fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for c in data.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
 
 fn sh(argv: &[String]) -> String {
-    argv.iter().map(|a| crate::sandbox::shell_quote(a)).collect::<Vec<_>>().join(" ")
+    argv.iter()
+        .map(|a| crate::sandbox::shell_quote(a))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub struct RemoteRun<'a> {
@@ -188,7 +246,15 @@ pub struct RemoteRun<'a> {
 
 pub fn run(r: &dyn Remote, job: RemoteRun) -> Result<i32> {
     let tar = std::process::Command::new("tar")
-        .args(["czf", "-", "--exclude=node_modules", "--exclude=.venv", "--exclude=target", "--exclude=.gitport", "-C"])
+        .args([
+            "czf",
+            "-",
+            "--exclude=node_modules",
+            "--exclude=.venv",
+            "--exclude=target",
+            "--exclude=.gitport",
+            "-C",
+        ])
         .arg(job.pkg_dir)
         .arg(".")
         .output()
@@ -203,15 +269,26 @@ pub fn run(r: &dyn Remote, job: RemoteRun) -> Result<i32> {
         loop {
             match r.exec(&id, "true") {
                 Ok(o) if o.code == 0 => break,
-                _ if start.elapsed() > Duration::from_secs(180) => bail!("{} sandbox {id} never became ready", r.name()),
+                _ if start.elapsed() > Duration::from_secs(180) => {
+                    bail!("{} sandbox {id} never became ready", r.name())
+                }
                 _ => std::thread::sleep(Duration::from_secs(3)),
             }
         }
-        eprintln!("gitport: uploading package ({} KB)…", tar.stdout.len() / 1024);
+        eprintln!(
+            "gitport: uploading package ({} KB)…",
+            tar.stdout.len() / 1024
+        );
         let b64 = base64(&tar.stdout);
         r.exec(&id, "rm -f /tmp/gitport.b64 && mkdir -p /work")?;
         for chunk in b64.as_bytes().chunks(600 * 1024) {
-            let o = r.exec(&id, &format!("printf '%s' '{}' >> /tmp/gitport.b64", std::str::from_utf8(chunk)?))?;
+            let o = r.exec(
+                &id,
+                &format!(
+                    "printf '%s' '{}' >> /tmp/gitport.b64",
+                    std::str::from_utf8(chunk)?
+                ),
+            )?;
             if o.code != 0 {
                 bail!("upload failed: {}", o.stderr);
             }
@@ -220,7 +297,11 @@ pub fn run(r: &dyn Remote, job: RemoteRun) -> Result<i32> {
         if o.code != 0 {
             bail!("unpack failed: {}", o.stderr);
         }
-        let exports: String = job.env.iter().map(|(k, v)| format!("export {k}={}; ", crate::sandbox::shell_quote(v))).collect();
+        let exports: String = job
+            .env
+            .iter()
+            .map(|(k, v)| format!("export {k}={}; ", crate::sandbox::shell_quote(v)))
+            .collect();
         for step in &job.install {
             eprintln!("gitport: [remote] {}", sh(step));
             let o = r.exec(&id, &format!("cd /work && {exports}{}", sh(step)))?;
@@ -235,9 +316,15 @@ pub fn run(r: &dyn Remote, job: RemoteRun) -> Result<i32> {
         Ok(o.code)
     })();
     if job.keep {
-        eprintln!("gitport: keeping {} sandbox {id} (destroy it in the provider's dashboard)", r.name());
+        eprintln!(
+            "gitport: keeping {} sandbox {id} (destroy it in the provider's dashboard)",
+            r.name()
+        );
     } else if let Err(e) = r.destroy(&id) {
-        eprintln!("gitport: warning: failed to destroy {} sandbox {id}: {e}", r.name());
+        eprintln!(
+            "gitport: warning: failed to destroy {} sandbox {id}: {e}",
+            r.name()
+        );
     }
     result
 }

@@ -56,7 +56,12 @@ struct Perms {
 
 impl Perms {
     fn grants(&self) -> Grants {
-        Grants { net: self.allow_net.clone(), read: self.read.clone(), write: self.write.clone(), env: self.allow_env.clone() }
+        Grants {
+            net: self.allow_net.clone(),
+            read: self.read.clone(),
+            write: self.write.clone(),
+            env: self.allow_env.clone(),
+        }
     }
 }
 
@@ -230,15 +235,41 @@ fn main() {
 fn real_main(cli: Cli) -> Result<i32> {
     let v = cli.verbose;
     match cli.cmd {
-        Cmd::Add { reference, name, clients, project, perms, yes, backend, force } => {
-            cmd_add(&reference, name.as_deref(), clients, project, perms, yes, backend.as_deref(), force, v)
-        }
+        Cmd::Add {
+            reference,
+            name,
+            clients,
+            project,
+            perms,
+            yes,
+            backend,
+            force,
+        } => cmd_add(
+            &reference,
+            name.as_deref(),
+            clients,
+            project,
+            perms,
+            yes,
+            backend.as_deref(),
+            force,
+            v,
+        ),
         Cmd::Run(a) => cmd_run(&a.target, a.workspace, a.run, a.args, v),
-        Cmd::Mount { reference, dir, run, args } => cmd_run(&reference, Some(dir), run, args, v),
+        Cmd::Mount {
+            reference,
+            dir,
+            run,
+            args,
+        } => cmd_run(&reference, Some(dir), run, args, v),
         Cmd::List { json } => cmd_list(json),
         Cmd::Remove { name } => cmd_remove(&name),
         Cmd::Info { reference, json } => cmd_info(&reference, json),
-        Cmd::Explain { reference, backend, workspace } => cmd_explain(&reference, backend.as_deref(), workspace),
+        Cmd::Explain {
+            reference,
+            backend,
+            workspace,
+        } => cmd_explain(&reference, backend.as_deref(), workspace),
         Cmd::Init { dir, force } => cmd_init(&dir, force),
         Cmd::Validate { path } => cmd_validate(&path),
         Cmd::Publish { repo, subdir } => cmd_publish(repo, &subdir),
@@ -261,7 +292,12 @@ fn real_main(cli: Cli) -> Result<i32> {
 
 fn apply_perms(t: &mut ops::Target, p: &Perms) {
     let g = p.grants();
-    for (dst, src) in [(&mut t.grants.net, g.net), (&mut t.grants.read, g.read), (&mut t.grants.write, g.write), (&mut t.grants.env, g.env)] {
+    for (dst, src) in [
+        (&mut t.grants.net, g.net),
+        (&mut t.grants.read, g.read),
+        (&mut t.grants.write, g.write),
+        (&mut t.grants.env, g.env),
+    ] {
         for s in src {
             if !dst.contains(&s) {
                 dst.push(s);
@@ -282,7 +318,17 @@ fn check_unsafe(backend: Option<&str>, unsafe_ok: bool) -> Result<()> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn cmd_add(reference: &str, name: Option<&str>, clients_arg: Vec<String>, project: bool, perms: Perms, yes: bool, backend: Option<&str>, force: bool, v: bool) -> Result<i32> {
+fn cmd_add(
+    reference: &str,
+    name: Option<&str>,
+    clients_arg: Vec<String>,
+    project: bool,
+    perms: Perms,
+    yes: bool,
+    backend: Option<&str>,
+    force: bool,
+    v: bool,
+) -> Result<i32> {
     check_unsafe(backend, true)?;
     let r = refs::PkgRef::parse(reference)?;
     eprintln!("{}", ui::dim(&format!("gitport: fetching {}", r.id())));
@@ -297,11 +343,28 @@ fn cmd_add(reference: &str, name: Option<&str>, clients_arg: Vec<String>, projec
     apply_perms(&mut t, &perms);
     let risk = t.risk();
     let steps = t.manifest.install_steps(&t.pkg_dir);
-    ui::print_ports(&format!("{} ({}@{})", t.name, t.id, &t.commit[..t.commit.len().min(12)]), &t.manifest, &risk, &t.source, &t.grants, &steps);
+    ui::print_ports(
+        &format!(
+            "{} ({}@{})",
+            t.name,
+            t.id,
+            &t.commit[..t.commit.len().min(12)]
+        ),
+        &t.manifest,
+        &risk,
+        &t.source,
+        &t.grants,
+        &steps,
+    );
     if t.source == "inferred" {
         ui::warn("this repo has no gitport.toml and no curated overlay; gitport guessed how to run it with minimal permissions. Widen them with --allow-net / --write if it fails.");
     }
-    if !yes && !ui::confirm("Install with these permissions?", risk.grade != "D" && risk.grade != "F") {
+    if !yes
+        && !ui::confirm(
+            "Install with these permissions?",
+            risk.grade != "D" && risk.grade != "F",
+        )
+    {
         if !std::io::stdin().is_terminal() {
             bail!("not a terminal: pass --yes to approve non-interactively");
         }
@@ -319,26 +382,46 @@ fn cmd_add(reference: &str, name: Option<&str>, clients_arg: Vec<String>, projec
         let required = meta.map(|s| s.required).unwrap_or(false);
         if std::io::stdin().is_terminal() && !yes {
             let desc = meta.and_then(|s| s.description.clone()).unwrap_or_default();
-            let url = meta.and_then(|s| s.url.clone()).map(|u| format!(" ({u})")).unwrap_or_default();
+            let url = meta
+                .and_then(|s| s.url.clone())
+                .map(|u| format!(" ({u})"))
+                .unwrap_or_default();
             eprintln!("{} {desc}{url}", ui::bold(n));
-            let val = rpassword::prompt_password(format!("  value for {n}{}: ", if required { "" } else { " (Enter to skip)" }))?;
+            let val = rpassword::prompt_password(format!(
+                "  value for {n}{}: ",
+                if required { "" } else { " (Enter to skip)" }
+            ))?;
             if !val.is_empty() {
                 let where_ = secrets::set(n, &val)?;
                 eprintln!("  stored in {where_}");
             }
         } else if required {
-            ui::warn(&format!("{n} is required: run `gitport secret set {n}` before using {}", t.name));
+            ui::warn(&format!(
+                "{n} is required: run `gitport secret set {n}` before using {}",
+                t.name
+            ));
         }
     }
 
     // agent clients
-    let scope = if project { clients::Scope::Project } else { clients::Scope::User };
+    let scope = if project {
+        clients::Scope::Project
+    } else {
+        clients::Scope::User
+    };
     let root = std::env::current_dir()?;
     let mut targets: Vec<clients::ClientDef> = vec![];
-    let detected: Vec<clients::ClientDef> = clients::all().into_iter().filter(|c| c.detected() || project).collect();
+    let detected: Vec<clients::ClientDef> = clients::all()
+        .into_iter()
+        .filter(|c| c.detected() || project)
+        .collect();
     if clients_arg.iter().any(|c| c == "none") {
     } else if clients_arg.is_empty() || clients_arg.iter().any(|c| c == "all") {
-        let pool: Vec<_> = detected.into_iter().filter(|c| c.config_path(scope, &root).is_some()).filter(|c| !project || c.paths.project.is_some()).collect();
+        let pool: Vec<_> = detected
+            .into_iter()
+            .filter(|c| c.config_path(scope, &root).is_some())
+            .filter(|c| !project || c.paths.project.is_some())
+            .collect();
         if clients_arg.is_empty() && std::io::stdin().is_terminal() && !yes && !pool.is_empty() {
             eprintln!("\nWire {} into which agent clients?", ui::bold(&t.name));
             for (i, c) in pool.iter().enumerate() {
@@ -372,24 +455,46 @@ fn cmd_add(reference: &str, name: Option<&str>, clients_arg: Vec<String>, projec
     for c in &targets {
         match clients::wire(c, scope, &root, &t.name, &args, force) {
             Ok(p) => {
-                eprintln!("  wired into {} {}", c.name, ui::dim(&format!("({})", p.display())));
-                wired.push(format!("{}:{}:{}", c.id, if project { "project" } else { "user" }, p.display()));
+                eprintln!(
+                    "  wired into {} {}",
+                    c.name,
+                    ui::dim(&format!("({})", p.display()))
+                );
+                wired.push(format!(
+                    "{}:{}:{}",
+                    c.id,
+                    if project { "project" } else { "user" },
+                    p.display()
+                ));
             }
             Err(e) => ui::warn(&format!("{}: {e:#}", c.name)),
         }
     }
     ops::record(&t, backend, wired.clone())?;
-    eprintln!("\n✔ installed {} {}", ui::bold(&t.name), ui::grade_badge(&risk.grade));
+    eprintln!(
+        "\n✔ installed {} {}",
+        ui::bold(&t.name),
+        ui::grade_badge(&risk.grade)
+    );
     if wired.is_empty() {
         eprintln!("  run it:   gitport run {}", t.name);
-        eprintln!("  wire it:  gitport add {} --client claude-code   (see `gitport clients`)", t.id);
+        eprintln!(
+            "  wire it:  gitport add {} --client claude-code   (see `gitport clients`)",
+            t.id
+        );
     } else {
         eprintln!("  restart your agent client to pick it up");
     }
     Ok(0)
 }
 
-fn cmd_run(target: &str, workspace: Option<PathBuf>, o: RunShared, args: Vec<String>, v: bool) -> Result<i32> {
+fn cmd_run(
+    target: &str,
+    workspace: Option<PathBuf>,
+    o: RunShared,
+    args: Vec<String>,
+    v: bool,
+) -> Result<i32> {
     check_unsafe(o.backend.as_deref(), o.unsafe_no_sandbox)?;
     let mut t = ops::resolve(target, None)?;
     apply_perms(&mut t, &o.perms);
@@ -400,18 +505,41 @@ fn cmd_run(target: &str, workspace: Option<PathBuf>, o: RunShared, args: Vec<Str
         let (env, _) = secrets::resolve(&names);
         let mut command = t.manifest.run.command.clone();
         command.extend(args);
-        return remote::run(r.as_ref(), remote::RemoteRun { pkg_dir: &t.pkg_dir, install: t.manifest.install_steps(&t.pkg_dir), command, env, keep: o.keep });
+        return remote::run(
+            r.as_ref(),
+            remote::RemoteRun {
+                pkg_dir: &t.pkg_dir,
+                install: t.manifest.install_steps(&t.pkg_dir),
+                command,
+                env,
+                keep: o.keep,
+            },
+        );
     }
     if !t.installed {
         let risk = t.risk();
         let steps = t.manifest.install_steps(&t.pkg_dir);
         let interactive = std::io::stdin().is_terminal();
         if !o.yes {
-            ui::print_ports(&format!("{} ({})", t.name, t.id), &t.manifest, &risk, &t.source, &t.grants, &steps);
+            ui::print_ports(
+                &format!("{} ({})", t.name, t.id),
+                &t.manifest,
+                &risk,
+                &t.source,
+                &t.grants,
+                &steps,
+            );
             if !interactive {
-                bail!("{} is not installed; run `gitport add {}` first, or pass --yes", t.name, target);
+                bail!(
+                    "{} is not installed; run `gitport add {}` first, or pass --yes",
+                    t.name,
+                    target
+                );
             }
-            if !ui::confirm("Run with these permissions?", risk.grade != "D" && risk.grade != "F") {
+            if !ui::confirm(
+                "Run with these permissions?",
+                risk.grade != "D" && risk.grade != "F",
+            ) {
                 return Ok(1);
             }
         }
@@ -444,14 +572,24 @@ fn cmd_list(json: bool) -> Result<i32> {
         return Ok(0);
     }
     for p in &db.packages {
-        let grade = ops::load_installed(p).map(|t| t.risk().grade).unwrap_or_else(|_| "?".into());
-        let clients: Vec<&str> = p.clients.iter().filter_map(|c| c.split(':').next()).collect();
+        let grade = ops::load_installed(p)
+            .map(|t| t.risk().grade)
+            .unwrap_or_else(|_| "?".into());
+        let clients: Vec<&str> = p
+            .clients
+            .iter()
+            .filter_map(|c| c.split(':').next())
+            .collect();
         println!(
             "{:<24} {} {:<44} {}",
             p.name,
             ui::grade_badge(&grade),
             p.id,
-            if clients.is_empty() { String::new() } else { format!("→ {}", clients.join(", ")) }
+            if clients.is_empty() {
+                String::new()
+            } else {
+                format!("→ {}", clients.join(", "))
+            }
         );
     }
     Ok(0)
@@ -459,10 +597,15 @@ fn cmd_list(json: bool) -> Result<i32> {
 
 fn cmd_remove(name: &str) -> Result<i32> {
     let mut db = Db::load()?;
-    let Some(p) = db.remove(name) else { bail!("{name} is not installed") };
+    let Some(p) = db.remove(name) else {
+        bail!("{name} is not installed")
+    };
     for c in &p.clients {
         let mut parts = c.splitn(3, ':');
-        let (Some(id), Some(_scope), Some(path)) = (parts.next(), parts.next(), parts.next()) else { continue };
+        let (Some(id), Some(_scope), Some(path)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
         if let Ok(def) = clients::find(id) {
             match clients::unwire(&def, std::path::Path::new(path), name) {
                 Ok(true) => eprintln!("  removed from {} ({path})", def.name),
@@ -492,27 +635,56 @@ fn cmd_info(reference: &str, json: bool) -> Result<i32> {
             }))?
         );
     } else {
-        ui::print_ports(&format!("{} ({}@{})", t.name, t.id, &t.commit[..t.commit.len().min(12)]), &t.manifest, &risk, &t.source, &t.grants, &steps);
+        ui::print_ports(
+            &format!(
+                "{} ({}@{})",
+                t.name,
+                t.id,
+                &t.commit[..t.commit.len().min(12)]
+            ),
+            &t.manifest,
+            &risk,
+            &t.source,
+            &t.grants,
+            &steps,
+        );
     }
     Ok(0)
 }
 
 fn cmd_explain(reference: &str, backend: Option<&str>, workspace: Option<PathBuf>) -> Result<i32> {
     let t = ops::resolve(reference, None)?;
-    let opts = ops::RunOpts { workspace: workspace.as_deref(), backend, args: vec![], argv_override: None, interactive: false, verbose: false, capture: false };
+    let opts = ops::RunOpts {
+        workspace: workspace.as_deref(),
+        backend,
+        args: vec![],
+        argv_override: None,
+        interactive: false,
+        verbose: false,
+        capture: false,
+    };
     let (b, spec) = ops::build_run_spec(&t, &opts)?;
     let net = match &spec.net {
         net::NetPolicy::None => sandbox::NetSetup::None,
         net::NetPolicy::All => sandbox::NetSetup::All,
-        _ if b.supports_uds_bridge() => sandbox::NetSetup::UdsProxy { socket: spec.tmp.join("proxy.sock"), inner_port: 18080 },
+        _ if b.supports_uds_bridge() => sandbox::NetSetup::UdsProxy {
+            socket: spec.tmp.join("proxy.sock"),
+            inner_port: 18080,
+        },
         _ => sandbox::NetSetup::TcpProxy(18080),
     };
     println!("# backend: {}   network: {:?}", b.name(), spec.net);
     if b.name() == "seatbelt" {
-        println!("# Seatbelt profile:\n{}", sandbox::seatbelt::profile(&spec, &net));
+        println!(
+            "# Seatbelt profile:\n{}",
+            sandbox::seatbelt::profile(&spec, &net)
+        );
     }
     let mut cmd = b.command(&spec, &net)?;
-    let mut envs: Vec<String> = cmd.get_envs().filter_map(|(k, v)| v.map(|v| format!("{}={}", k.to_string_lossy(), v.to_string_lossy()))).collect();
+    let mut envs: Vec<String> = cmd
+        .get_envs()
+        .filter_map(|(k, v)| v.map(|v| format!("{}={}", k.to_string_lossy(), v.to_string_lossy())))
+        .collect();
     envs.sort();
     for e in envs {
         let redacted = match e.split_once('=') {
@@ -529,16 +701,35 @@ fn cmd_explain(reference: &str, backend: Option<&str>, workspace: Option<PathBuf
 fn cmd_init(dir: &std::path::Path, force: bool) -> Result<i32> {
     let path = dir.join(manifest::MANIFEST_FILE);
     if path.exists() && !force {
-        bail!("{} already exists (use --force to overwrite)", path.display());
+        bail!(
+            "{} already exists (use --force to overwrite)",
+            path.display()
+        );
     }
-    let name = dir.canonicalize()?.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "tool".into());
+    let name = dir
+        .canonicalize()?
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "tool".into());
     let m = infer::infer(dir, &name).unwrap_or_else(|_| manifest::Manifest {
         schema: Some(1),
-        package: manifest::Package { name: infer::sanitize_name(&name), ..Default::default() },
-        run: manifest::Run { runtime: Some("shell".into()), command: vec!["./run.sh".into()], ..Default::default() },
+        package: manifest::Package {
+            name: infer::sanitize_name(&name),
+            ..Default::default()
+        },
+        run: manifest::Run {
+            runtime: Some("shell".into()),
+            command: vec!["./run.sh".into()],
+            ..Default::default()
+        },
         ..Default::default()
     });
-    let q = |v: &[String]| v.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(", ");
+    let q = |v: &[String]| {
+        v.iter()
+            .map(|s| format!("{s:?}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let text = format!(
         r#"# gitport.toml — makes this repo installable by any agent: `gitport add <owner>/<repo>`
 # Spec: https://github.com/rayhankhilji/gitport/blob/main/docs/SPEC.md
@@ -577,13 +768,21 @@ env = []                  # secrets, e.g. ["GITHUB_TOKEN"]
         cmd = q(&m.run.command),
     );
     std::fs::write(&path, text)?;
-    eprintln!("✔ wrote {} — review the [ports] section, then `gitport validate` and `gitport add .`", path.display());
+    eprintln!(
+        "✔ wrote {} — review the [ports] section, then `gitport validate` and `gitport add .`",
+        path.display()
+    );
     Ok(0)
 }
 
 fn cmd_validate(path: &std::path::Path) -> Result<i32> {
-    let path = if path.is_dir() { path.join(manifest::MANIFEST_FILE) } else { path.to_path_buf() };
-    let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let path = if path.is_dir() {
+        path.join(manifest::MANIFEST_FILE)
+    } else {
+        path.to_path_buf()
+    };
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     let (m, v) = manifest::parse(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
     for w in &v.warnings {
         ui::warn(w);
@@ -595,7 +794,13 @@ fn cmd_validate(path: &std::path::Path) -> Result<i32> {
         return Ok(1);
     }
     let r = manifest::risk(&m, false);
-    eprintln!("✔ {} is valid — {} {} (score {})", path.display(), m.package.name, ui::grade_badge(&r.grade), r.score);
+    eprintln!(
+        "✔ {} is valid — {} {} (score {})",
+        path.display(),
+        m.package.name,
+        ui::grade_badge(&r.grade),
+        r.score
+    );
     for code in &r.reasons {
         eprintln!("  • {}", manifest::explain_reason(code));
     }
@@ -606,7 +811,9 @@ fn cmd_publish(repo: Option<String>, subdir: &str) -> Result<i32> {
     let repo = match repo {
         Some(r) => r,
         None => {
-            let out = std::process::Command::new("git").args(["remote", "get-url", "origin"]).output()?;
+            let out = std::process::Command::new("git")
+                .args(["remote", "get-url", "origin"])
+                .output()?;
             let url = String::from_utf8_lossy(&out.stdout).trim().to_string();
             let slug = url
                 .trim_end_matches(".git")
@@ -618,7 +825,10 @@ fn cmd_publish(repo: Option<String>, subdir: &str) -> Result<i32> {
     };
     let res = registry::reindex(&repo, subdir)?;
     let page = format!("{}/{}", registry::base(), repo.trim_start_matches("gh:"));
-    eprintln!("✔ indexed {repo} — grade {}", res["risk"]["grade"].as_str().unwrap_or("?"));
+    eprintln!(
+        "✔ indexed {repo} — grade {}",
+        res["risk"]["grade"].as_str().unwrap_or("?")
+    );
     eprintln!("  {page}");
     Ok(0)
 }
@@ -629,7 +839,11 @@ fn cmd_search(q: &str, kind: Option<&str>, json: bool) -> Result<i32> {
         println!("{}", serde_json::to_string_pretty(&res)?);
         return Ok(0);
     }
-    let items = res["results"].as_array().or(res.as_array()).cloned().unwrap_or_default();
+    let items = res["results"]
+        .as_array()
+        .or(res.as_array())
+        .cloned()
+        .unwrap_or_default();
     if items.is_empty() {
         eprintln!("no results for {q:?}");
     }
@@ -647,8 +861,17 @@ fn cmd_search(q: &str, kind: Option<&str>, json: bool) -> Result<i32> {
 fn cmd_clients() -> Result<i32> {
     let root = std::env::current_dir()?;
     for c in clients::all() {
-        let user = c.config_path(clients::Scope::User, &root).map(|p| p.display().to_string()).unwrap_or_else(|| "-".into());
-        println!("{} {:<16} {:<20} {}", if c.detected() { "●" } else { "○" }, c.id, c.name, ui::dim(&user));
+        let user = c
+            .config_path(clients::Scope::User, &root)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "-".into());
+        println!(
+            "{} {:<16} {:<20} {}",
+            if c.detected() { "●" } else { "○" },
+            c.id,
+            c.name,
+            ui::dim(&user)
+        );
         if let Some(d) = &c.docs {
             println!("  {:<37}{}", "", ui::dim(d));
         }
@@ -697,8 +920,17 @@ fn cmd_doctor() -> Result<i32> {
     }
     println!("{}", ui::bold("Remote sandboxes"));
     for p in remote::PROVIDERS {
-        let key = if secrets::resolve(&[p.key.to_string()]).1.is_empty() { "key set" } else { "no key" };
-        println!("  {:<11} {:<13} {}", p.id, p.status, ui::dim(&format!("{} ({key})", p.key)));
+        let key = if secrets::resolve(&[p.key.to_string()]).1.is_empty() {
+            "key set"
+        } else {
+            "no key"
+        };
+        println!(
+            "  {:<11} {:<13} {}",
+            p.id,
+            p.status,
+            ui::dim(&format!("{} ({key})", p.key))
+        );
     }
     println!("{}", ui::bold("Agent clients"));
     for c in clients::all().into_iter().filter(|c| c.detected()) {
@@ -706,7 +938,14 @@ fn cmd_doctor() -> Result<i32> {
     }
     println!("{}", ui::bold("Tools"));
     for t in ["git", "node", "npm", "python3", "uv", "cargo", "go"] {
-        println!("  {} {t}", if which::which(t).is_ok() { "✔" } else { "–" });
+        println!(
+            "  {} {t}",
+            if which::which(t).is_ok() {
+                "✔"
+            } else {
+                "–"
+            }
+        );
     }
     println!("{}  {}", ui::bold("Home"), store::home().display());
     println!("{}  {}", ui::bold("Registry"), registry::base());

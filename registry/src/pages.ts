@@ -135,7 +135,7 @@ export function homePage(recent: PackageJson[], nonce: string): string {
 <p>Every package runs in an OS sandbox and only gets the permission &ldquo;ports&rdquo; it declares.</p>
 <p>One command wires it into Claude Code, Cursor or VS Code.</p>
 </div>
-${cmd("npx gitport add owner/repo")}
+${cmd("npx @gitport/cli add owner/repo")}
 ${cmd(`curl -fsSL ${SITE}/install.sh | sh`)}
 <form class="big-search" action="/search" method="get" role="search">
 <input type="search" name="q" placeholder="Search: github, postgres, browser... or paste owner/repo" aria-label="Search packages" autofocus>
@@ -203,7 +203,7 @@ ${p.description ? html`<p style="font-size:1.1rem">${p.description}</p>` : ""}
 
 <h2>Install</h2>
 ${cmd(`gitport add ${ref}`)}
-${cmd(`npx gitport add ${ref}`)}
+${cmd(`npx @gitport/cli add ${ref}`)}
 <p class="muted" style="margin:14px 0 4px">Wire it into a specific client:</p>
 ${CLIENTS.map((c) => cmd(`gitport add ${ref} --client ${c.id}`))}
 <p class="muted">Or by name: <code>gitport add ${p.namespace}/${p.name}</code>. Installs are pinned to commit <code>${p.commit.slice(0, 12)}</code> and manifest SHA-256 <code title="${p.manifest_sha256}">${p.manifest_sha256.slice(0, 12)}</code>.</p>

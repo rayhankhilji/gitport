@@ -55,13 +55,30 @@ fn list(v: &[String], none: &str) -> String {
 }
 
 /// The permission ("ports") summary shown before anything is installed or run.
-pub fn print_ports(title: &str, m: &Manifest, risk: &Risk, source: &str, extra: &Grants, install_steps: &[Vec<String>]) {
+pub fn print_ports(
+    title: &str,
+    m: &Manifest,
+    risk: &Risk,
+    source: &str,
+    extra: &Grants,
+    install_steps: &[Vec<String>],
+) {
     let e = |s: String| eprintln!("{s}");
-    e(format!("\n{}  {}  {}", bold(title), grade_badge(&risk.grade), dim(&format!("risk score {} · manifest: {source}", risk.score))));
+    e(format!(
+        "\n{}  {}  {}",
+        bold(title),
+        grade_badge(&risk.grade),
+        dim(&format!("risk score {} · manifest: {source}", risk.score))
+    ));
     if let Some(d) = &m.package.description {
         e(format!("  {}", dim(d)));
     }
-    e(format!("  kind {} · runtime {} · runs `{}`", m.kind(), m.runtime(), m.run.command.join(" ")));
+    e(format!(
+        "  kind {} · runtime {} · runs `{}`",
+        m.kind(),
+        m.runtime(),
+        m.run.command.join(" ")
+    ));
     e(String::new());
     let row = |k: &str, v: String| eprintln!("  {:<14}{v}", bold(k));
     let with = |base: &[String], add: &[String]| {
@@ -70,15 +87,31 @@ pub fn print_ports(title: &str, m: &Manifest, risk: &Risk, source: &str, extra: 
         v
     };
     row("network", list(&with(&m.ports.net, &extra.net), "none"));
-    row("read", list(&with(&m.ports.read, &extra.read), "only its own files"));
-    row("write", list(&with(&m.ports.write, &extra.write), "only its private state dir"));
+    row(
+        "read",
+        list(&with(&m.ports.read, &extra.read), "only its own files"),
+    );
+    row(
+        "write",
+        list(
+            &with(&m.ports.write, &extra.write),
+            "only its private state dir",
+        ),
+    );
     row("secrets/env", list(&with(&m.ports.env, &extra.env), "none"));
     if !m.ports.exec.is_empty() {
         row("runs", m.ports.exec.join(", "));
     }
     if !install_steps.is_empty() {
         let steps: Vec<String> = install_steps.iter().map(|s| s.join(" ")).collect();
-        row("install", format!("{}  {}", steps.join(" && "), dim(&format!("(network: {})", list(&m.install_net(), "none")))));
+        row(
+            "install",
+            format!(
+                "{}  {}",
+                steps.join(" && "),
+                dim(&format!("(network: {})", list(&m.install_net(), "none")))
+            ),
+        );
     }
     if !risk.reasons.is_empty() {
         e(String::new());

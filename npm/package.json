@@ -1,0 +1,12 @@
+{
+  "name": "@gitport/cli",
+  "version": "0.1.0",
+  "description": "Install and run any Git repo as a sandboxed tool for AI agents (MCP servers, CLIs, workflows).",
+  "license": "MIT OR Apache-2.0",
+  "homepage": "https://gitport.works",
+  "repository": { "type": "git", "url": "git+https://github.com/rayhankhilji/gitport.git", "directory": "npm" },
+  "keywords": ["mcp", "agents", "sandbox", "claude", "cursor", "package-manager"],
+  "bin": { "gitport": "bin/gitport.js" },
+  "files": ["bin/"],
+  "engines": { "node": ">=18" }
+}

@@ -28,7 +28,11 @@ fn git(args: &[&str], cwd: Option<&Path>) -> Result<String> {
     }
     let out = c.output().context("running git (is git installed?)")?;
     if !out.status.success() {
-        bail!("git {} failed: {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+        bail!(
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -45,12 +49,17 @@ pub fn resolve_commit(url: &str, rev: Option<&str>) -> Result<String> {
         }
     }
     let want = rev.unwrap_or("HEAD");
-    let out = git(&["ls-remote", url, want, &format!("refs/tags/{want}^{{}}")], None)?;
+    let out = git(
+        &["ls-remote", url, want, &format!("refs/tags/{want}^{{}}")],
+        None,
+    )?;
     // prefer peeled tag, then exact match
     let mut best = None;
     for line in out.lines() {
         let mut it = line.split_whitespace();
-        let (Some(sha), Some(name)) = (it.next(), it.next()) else { continue };
+        let (Some(sha), Some(name)) = (it.next(), it.next()) else {
+            continue;
+        };
         if name.ends_with("^{}") {
             return Ok(sha.into());
         }
@@ -61,7 +70,11 @@ pub fn resolve_commit(url: &str, rev: Option<&str>) -> Result<String> {
 
 /// Shallow-fetch exactly one commit into the store (idempotent).
 fn checkout(host: &str, owner: &str, repo: &str, url: &str, commit: &str) -> Result<PathBuf> {
-    let dest = crate::store::store_dir().join(host).join(owner).join(repo).join(commit);
+    let dest = crate::store::store_dir()
+        .join(host)
+        .join(owner)
+        .join(repo)
+        .join(commit);
     if dest.join(".gitport-complete").exists() {
         return Ok(dest);
     }
@@ -69,8 +82,18 @@ fn checkout(host: &str, owner: &str, repo: &str, url: &str, commit: &str) -> Res
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp)?;
     git(&["init", "-q"], Some(&tmp))?;
-    git(&["fetch", "-q", "--depth", "1", url, commit], Some(&tmp)).with_context(|| format!("fetching {url}@{commit}"))?;
-    git(&["-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"], Some(&tmp))?;
+    git(&["fetch", "-q", "--depth", "1", url, commit], Some(&tmp))
+        .with_context(|| format!("fetching {url}@{commit}"))?;
+    git(
+        &[
+            "-c",
+            "advice.detachedHead=false",
+            "checkout",
+            "-q",
+            "FETCH_HEAD",
+        ],
+        Some(&tmp),
+    )?;
     std::fs::remove_dir_all(tmp.join(".git"))?;
     std::fs::write(tmp.join(".gitport-complete"), commit)?;
     if dest.exists() {
@@ -82,11 +105,16 @@ fn checkout(host: &str, owner: &str, repo: &str, url: &str, commit: &str) -> Res
 }
 
 /// Pick the governing manifest: in-repo gitport.toml > curated overlay > inference.
-fn load_manifest(pkg_dir: &Path, overlay: Option<String>, fallback_name: &str) -> Result<(Manifest, String, Validation, String)> {
+fn load_manifest(
+    pkg_dir: &Path,
+    overlay: Option<String>,
+    fallback_name: &str,
+) -> Result<(Manifest, String, Validation, String)> {
     let path = pkg_dir.join(MANIFEST_FILE);
     if path.exists() {
         let text = std::fs::read_to_string(&path)?;
-        let (m, v) = manifest::parse(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        let (m, v) =
+            manifest::parse(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         return Ok((m, text, v, "manifest".into()));
     }
     if let Some(text) = overlay {
@@ -104,28 +132,68 @@ pub fn fetch(r: &PkgRef) -> Result<Fetched> {
         PkgRef::Registry { ns, name, version } => {
             let res = crate::registry::resolve(ns, name)?;
             let rev = version.clone().or(res.commit);
-            let git_ref = PkgRef::Git { host: res.host, owner: res.owner, repo: res.repo, subdir: res.subdir, rev };
+            let git_ref = PkgRef::Git {
+                host: res.host,
+                owner: res.owner,
+                repo: res.repo,
+                subdir: res.subdir,
+                rev,
+            };
             let mut f = fetch(&git_ref)?;
             f.pkg_ref = r.clone();
             Ok(f)
         }
-        PkgRef::Git { host, owner, repo, subdir, rev } => {
+        PkgRef::Git {
+            host,
+            owner,
+            repo,
+            subdir,
+            rev,
+        } => {
             let url = r.clone_url().unwrap();
             let commit = resolve_commit(&url, rev.as_deref())?;
             let root = checkout(host, owner, repo, &url, &commit)?;
-            let pkg_dir = if subdir.is_empty() { root.clone() } else { root.join(subdir) };
+            let pkg_dir = if subdir.is_empty() {
+                root.clone()
+            } else {
+                root.join(subdir)
+            };
             if !pkg_dir.is_dir() {
                 bail!("{} has no directory {subdir:?} at {commit}", r.id());
             }
-            let overlay = if pkg_dir.join(MANIFEST_FILE).exists() { None } else { crate::registry::overlay(host, owner, repo, subdir) };
-            let fallback = if subdir.is_empty() { repo.clone() } else { subdir.rsplit('/').next().unwrap_or(repo).to_string() };
-            let (manifest, manifest_text, validation, source) = load_manifest(&pkg_dir, overlay, &fallback)?;
-            Ok(Fetched { pkg_ref: r.clone(), id: r.id(), commit, pkg_dir, manifest, manifest_text, validation, source })
+            let overlay = if pkg_dir.join(MANIFEST_FILE).exists() {
+                None
+            } else {
+                crate::registry::overlay(host, owner, repo, subdir)
+            };
+            let fallback = if subdir.is_empty() {
+                repo.clone()
+            } else {
+                subdir.rsplit('/').next().unwrap_or(repo).to_string()
+            };
+            let (manifest, manifest_text, validation, source) =
+                load_manifest(&pkg_dir, overlay, &fallback)?;
+            Ok(Fetched {
+                pkg_ref: r.clone(),
+                id: r.id(),
+                commit,
+                pkg_dir,
+                manifest,
+                manifest_text,
+                validation,
+                source,
+            })
         }
         PkgRef::Local(p) => {
-            let pkg_dir = p.canonicalize().with_context(|| format!("{} does not exist", p.display()))?;
-            let fallback = pkg_dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "local".into());
-            let (manifest, manifest_text, validation, source) = load_manifest(&pkg_dir, None, &fallback)?;
+            let pkg_dir = p
+                .canonicalize()
+                .with_context(|| format!("{} does not exist", p.display()))?;
+            let fallback = pkg_dir
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| "local".into());
+            let (manifest, manifest_text, validation, source) =
+                load_manifest(&pkg_dir, None, &fallback)?;
             Ok(Fetched {
                 pkg_ref: r.clone(),
                 id: pkg_dir.display().to_string(),

@@ -5,8 +5,18 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PkgRef {
-    Git { host: String, owner: String, repo: String, subdir: String, rev: Option<String> },
-    Registry { ns: String, name: String, version: Option<String> },
+    Git {
+        host: String,
+        owner: String,
+        repo: String,
+        subdir: String,
+        rev: Option<String>,
+    },
+    Registry {
+        ns: String,
+        name: String,
+        version: Option<String>,
+    },
     Local(PathBuf),
 }
 
@@ -16,7 +26,12 @@ impl PkgRef {
         if s.is_empty() {
             bail!("empty package reference");
         }
-        if s.starts_with("./") || s.starts_with("../") || s.starts_with('/') || s == "." || s.starts_with("~/") {
+        if s.starts_with("./")
+            || s.starts_with("../")
+            || s.starts_with('/')
+            || s == "."
+            || s.starts_with("~/")
+        {
             let p = if let Some(rest) = s.strip_prefix("~/") {
                 dirs::home_dir().unwrap_or_default().join(rest)
             } else {
@@ -35,18 +50,30 @@ impl PkgRef {
             if ns.is_empty() || name.is_empty() || name.contains('/') {
                 bail!("registry reference must look like @namespace/name");
             }
-            return Ok(PkgRef::Registry { ns: ns.to_ascii_lowercase(), name: name.to_string(), version });
+            return Ok(PkgRef::Registry {
+                ns: ns.to_ascii_lowercase(),
+                name: name.to_string(),
+                version,
+            });
         }
         let (host, rest) = if let Some(r) = s.strip_prefix("gh:") {
             ("github.com", r)
         } else if let Some(r) = s.strip_prefix("gl:") {
             ("gitlab.com", r)
-        } else if let Some(r) = s.strip_prefix("https://github.com/").or_else(|| s.strip_prefix("github.com/")) {
+        } else if let Some(r) = s
+            .strip_prefix("https://github.com/")
+            .or_else(|| s.strip_prefix("github.com/"))
+        {
             ("github.com", r)
-        } else if let Some(r) = s.strip_prefix("https://gitlab.com/").or_else(|| s.strip_prefix("gitlab.com/")) {
+        } else if let Some(r) = s
+            .strip_prefix("https://gitlab.com/")
+            .or_else(|| s.strip_prefix("gitlab.com/"))
+        {
             ("gitlab.com", r)
         } else if s.contains("://") {
-            bail!("unsupported URL {s:?}; use gh:owner/repo, gl:owner/repo, @ns/name or a local path");
+            bail!(
+                "unsupported URL {s:?}; use gh:owner/repo, gl:owner/repo, @ns/name or a local path"
+            );
         } else {
             ("github.com", s)
         };
@@ -63,25 +90,49 @@ impl PkgRef {
         let segs: Vec<&str> = repo_part.trim_end_matches('/').split('/').collect();
         let (owner, repo, subdir, rev) = match segs.as_slice() {
             [o, r] => (*o, *r, subdir, rev),
-            [o, r, "tree", branch, sub @ ..] if subdir.is_empty() => (*o, *r, sub.join("/"), rev.or(Some(branch.to_string()))),
+            [o, r, "tree", branch, sub @ ..] if subdir.is_empty() => {
+                (*o, *r, sub.join("/"), rev.or(Some(branch.to_string())))
+            }
             _ => bail!("could not parse {s:?}; expected owner/repo"),
         };
         let repo = repo.trim_end_matches(".git");
-        let ok = |x: &str| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
+        let ok = |x: &str| {
+            !x.is_empty()
+                && x.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        };
         if !ok(owner) || !ok(repo) {
             bail!("invalid owner/repo in {s:?}");
         }
         if subdir.split('/').any(|p| p == "..") {
             bail!("subdir may not contain `..`");
         }
-        Ok(PkgRef::Git { host: host.into(), owner: owner.into(), repo: repo.into(), subdir, rev })
+        Ok(PkgRef::Git {
+            host: host.into(),
+            owner: owner.into(),
+            repo: repo.into(),
+            subdir,
+            rev,
+        })
     }
 
     /// Short canonical id, e.g. `gh:owner/repo//sub`.
     pub fn id(&self) -> String {
         match self {
-            PkgRef::Git { host, owner, repo, subdir, .. } => {
-                let p = if host == "github.com" { "gh" } else if host == "gitlab.com" { "gl" } else { host };
+            PkgRef::Git {
+                host,
+                owner,
+                repo,
+                subdir,
+                ..
+            } => {
+                let p = if host == "github.com" {
+                    "gh"
+                } else if host == "gitlab.com" {
+                    "gl"
+                } else {
+                    host
+                };
                 if subdir.is_empty() {
                     format!("{p}:{owner}/{repo}")
                 } else {
@@ -95,7 +146,9 @@ impl PkgRef {
 
     pub fn clone_url(&self) -> Option<String> {
         match self {
-            PkgRef::Git { host, owner, repo, .. } => Some(format!("https://{host}/{owner}/{repo}.git")),
+            PkgRef::Git {
+                host, owner, repo, ..
+            } => Some(format!("https://{host}/{owner}/{repo}.git")),
             _ => None,
         }
     }
@@ -107,7 +160,13 @@ mod tests {
 
     fn git(s: &str) -> (String, String, String, String, Option<String>) {
         match PkgRef::parse(s).unwrap() {
-            PkgRef::Git { host, owner, repo, subdir, rev } => (host, owner, repo, subdir, rev),
+            PkgRef::Git {
+                host,
+                owner,
+                repo,
+                subdir,
+                rev,
+            } => (host, owner, repo, subdir, rev),
             other => panic!("{other:?}"),
         }
     }
@@ -124,7 +183,11 @@ mod tests {
         assert_eq!(git("gl:o/r").0, "gitlab.com");
         assert_eq!(
             PkgRef::parse("@Stripe/payments@1.0").unwrap(),
-            PkgRef::Registry { ns: "stripe".into(), name: "payments".into(), version: Some("1.0".into()) }
+            PkgRef::Registry {
+                ns: "stripe".into(),
+                name: "payments".into(),
+                version: Some("1.0".into())
+            }
         );
         assert!(matches!(PkgRef::parse("./x").unwrap(), PkgRef::Local(_)));
         assert!(PkgRef::parse("o/r//../../etc").is_err());

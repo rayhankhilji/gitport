@@ -77,7 +77,9 @@ pub struct Secret {
 }
 
 pub const KINDS: &[&str] = &["mcp-server", "cli", "workflow", "skill"];
-pub const RUNTIMES: &[&str] = &["node", "python", "rust", "go", "binary", "docker", "wasm", "shell"];
+pub const RUNTIMES: &[&str] = &[
+    "node", "python", "rust", "go", "binary", "docker", "wasm", "shell",
+];
 pub const TRANSPORTS: &[&str] = &["stdio", "http"];
 
 impl Manifest {
@@ -137,8 +139,22 @@ pub fn parse(text: &str) -> Result<(Manifest, Validation), String> {
 
 fn unknown_keys(raw: &toml::Value) -> Vec<String> {
     let known: &[(&str, &[&str])] = &[
-        ("package", &["name", "version", "description", "kind", "license", "homepage", "keywords"]),
-        ("run", &["runtime", "command", "transport", "port", "cwd", "env"]),
+        (
+            "package",
+            &[
+                "name",
+                "version",
+                "description",
+                "kind",
+                "license",
+                "homepage",
+                "keywords",
+            ],
+        ),
+        (
+            "run",
+            &["runtime", "command", "transport", "port", "cwd", "env"],
+        ),
         ("install", &["steps", "net"]),
         ("ports", &["net", "read", "write", "env", "exec"]),
     ];
@@ -169,14 +185,16 @@ fn valid_name(n: &str) -> bool {
     !b.is_empty()
         && b.len() <= 64
         && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
-        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
 pub fn valid_env_name(n: &str) -> bool {
     let b = n.as_bytes();
     !b.is_empty()
         && (b[0].is_ascii_uppercase() || b[0] == b'_')
-        && b.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == b'_')
+        && b.iter()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == b'_')
 }
 
 pub fn validate(m: &Manifest) -> Validation {
@@ -198,12 +216,16 @@ pub fn validate(m: &Manifest) -> Validation {
     }
     if let Some(k) = &m.package.kind {
         if !KINDS.contains(&k.as_str()) {
-            errors.push(format!("unknown `package.kind` {k:?} (expected one of {KINDS:?})"));
+            errors.push(format!(
+                "unknown `package.kind` {k:?} (expected one of {KINDS:?})"
+            ));
         }
     }
     if let Some(r) = &m.run.runtime {
         if !RUNTIMES.contains(&r.as_str()) {
-            errors.push(format!("unknown `run.runtime` {r:?} (expected one of {RUNTIMES:?})"));
+            errors.push(format!(
+                "unknown `run.runtime` {r:?} (expected one of {RUNTIMES:?})"
+            ));
         }
     }
     if let Some(t) = &m.run.transport {
@@ -226,7 +248,9 @@ pub fn validate(m: &Manifest) -> Validation {
     }
     for e in &m.ports.env {
         if !valid_env_name(e) {
-            errors.push(format!("`ports.env` entry {e:?} must match ^[A-Z_][A-Z0-9_]*$"));
+            errors.push(format!(
+                "`ports.env` entry {e:?} must match ^[A-Z_][A-Z0-9_]*$"
+            ));
         }
     }
     for s in m.secrets.keys() {
@@ -247,7 +271,16 @@ pub struct Risk {
     pub reasons: Vec<String>,
 }
 
-const CREDENTIAL_SEGMENTS: &[&str] = &[".ssh", ".aws", ".gnupg", ".config/gh", ".kube", ".docker", ".netrc", ".env"];
+const CREDENTIAL_SEGMENTS: &[&str] = &[
+    ".ssh",
+    ".aws",
+    ".gnupg",
+    ".config/gh",
+    ".kube",
+    ".docker",
+    ".netrc",
+    ".env",
+];
 
 fn is_home_or_root(p: &str) -> bool {
     matches!(p.trim(), "$HOME" | "$HOME/" | "~" | "~/" | "/")
@@ -263,7 +296,9 @@ fn has_credential_segment(p: &str) -> bool {
 
 fn is_workspace_path(p: &str) -> bool {
     let p = p.trim();
-    p == "$WORKSPACE" || p.starts_with("$WORKSPACE/") || !(p.starts_with('/') || p.starts_with('$') || p.starts_with('~'))
+    p == "$WORKSPACE"
+        || p.starts_with("$WORKSPACE/")
+        || !(p.starts_with('/') || p.starts_with('$') || p.starts_with('~'))
 }
 
 /// Risk score per SPEC §6. `inferred` = no manifest and no overlay.
@@ -285,7 +320,11 @@ pub fn risk(m: &Manifest, inferred: bool) -> Risk {
     if p.read.iter().any(|r| is_home_or_root(r)) {
         add(40, "read-home", &mut reasons);
     }
-    if p.read.iter().chain(&p.write).any(|r| has_credential_segment(r)) {
+    if p.read
+        .iter()
+        .chain(&p.write)
+        .any(|r| has_credential_segment(r))
+    {
         add(50, "credential-path", &mut reasons);
     }
     if p.write.iter().any(|w| is_workspace_path(w)) {
@@ -308,7 +347,11 @@ pub fn risk(m: &Manifest, inferred: bool) -> Risk {
     }
     reasons.sort();
     reasons.dedup();
-    Risk { score, grade: grade(score).into(), reasons: reasons.into_iter().map(String::from).collect() }
+    Risk {
+        score,
+        grade: grade(score).into(),
+        reasons: reasons.into_iter().map(String::from).collect(),
+    }
 }
 
 pub fn grade(score: u32) -> &'static str {
@@ -370,8 +413,12 @@ mod tests {
                 let r = risk(&m, false);
                 assert_eq!(r.score as u64, exp["score"].as_u64().unwrap(), "{name}");
                 assert_eq!(r.grade, exp["grade"].as_str().unwrap(), "{name}");
-                let reasons: Vec<String> =
-                    exp["reasons"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+                let reasons: Vec<String> = exp["reasons"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_str().unwrap().to_string())
+                    .collect();
                 assert_eq!(r.reasons, reasons, "{name}");
             }
         }

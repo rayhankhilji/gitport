@@ -53,7 +53,10 @@ fn tools() -> Value {
 }
 
 fn max_grade() -> String {
-    crate::store::Config::load().agent_max_grade.unwrap_or_else(|| "B".into()).to_ascii_uppercase()
+    crate::store::Config::load()
+        .agent_max_grade
+        .unwrap_or_else(|| "B".into())
+        .to_ascii_uppercase()
 }
 
 fn policy_check(t: &ops::Target) -> Result<(), String> {
@@ -62,7 +65,10 @@ fn policy_check(t: &ops::Target) -> Result<(), String> {
     }
     let r = t.risk();
     if t.source == "inferred" {
-        return Err(format!("{} has no gitport.toml or overlay; a human must approve it: `gitport add {}`", t.id, t.id));
+        return Err(format!(
+            "{} has no gitport.toml or overlay; a human must approve it: `gitport add {}`",
+            t.id, t.id
+        ));
     }
     if ops::grade_rank(&r.grade) > ops::grade_rank(&max_grade()) {
         return Err(format!(
@@ -97,7 +103,13 @@ fn call(name: &str, a: &Value) -> Result<String, String> {
         }
         "gitport_list" => {
             let db = crate::store::Db::load().map_err(e)?;
-            Ok(serde_json::to_string_pretty(&db.packages.iter().map(|p| json!({"name": p.name, "id": p.id})).collect::<Vec<_>>()).unwrap_or_default())
+            Ok(serde_json::to_string_pretty(
+                &db.packages
+                    .iter()
+                    .map(|p| json!({"name": p.name, "id": p.id}))
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap_or_default())
         }
         "gitport_add" => {
             let r = s("ref").ok_or("ref is required")?;
@@ -109,16 +121,45 @@ fn call(name: &str, a: &Value) -> Result<String, String> {
             ops::install(&t, None, false).map_err(e)?;
             let mut wired = vec![];
             let root = std::env::current_dir().map_err(|x| x.to_string())?;
-            for c in a["clients"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+            for c in a["clients"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str())
+            {
                 let def = crate::clients::find(c).map_err(e)?;
-                let p = crate::clients::wire(&def, crate::clients::Scope::User, &root, &t.name, &["run".into(), t.name.clone()], false).map_err(e)?;
+                let p = crate::clients::wire(
+                    &def,
+                    crate::clients::Scope::User,
+                    &root,
+                    &t.name,
+                    &["run".into(), t.name.clone()],
+                    false,
+                )
+                .map_err(e)?;
                 wired.push(format!("{}:user:{}", def.id, p.display()));
             }
             ops::record(&t, None, wired.clone()).map_err(e)?;
             let (_, missing) = crate::secrets::resolve(&t.manifest.ports.env);
-            let mut msg = format!("installed {} (grade {}); wired into: {}", t.name, t.risk().grade, if wired.is_empty() { "none".into() } else { wired.join(", ") });
+            let mut msg = format!(
+                "installed {} (grade {}); wired into: {}",
+                t.name,
+                t.risk().grade,
+                if wired.is_empty() {
+                    "none".into()
+                } else {
+                    wired.join(", ")
+                }
+            );
             if !missing.is_empty() {
-                msg.push_str(&format!(". The user must set secrets: {}", missing.iter().map(|m| format!("`gitport secret set {m}`")).collect::<Vec<_>>().join(", ")));
+                msg.push_str(&format!(
+                    ". The user must set secrets: {}",
+                    missing
+                        .iter()
+                        .map(|m| format!("`gitport secret set {m}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
             }
             Ok(msg)
         }
@@ -129,14 +170,30 @@ fn call(name: &str, a: &Value) -> Result<String, String> {
                 return Err(format!("{} is an MCP server; install it with gitport_add and wire it into a client instead", t.name));
             }
             ops::install(&t, None, false).map_err(e)?;
-            let args: Vec<String> = a["args"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect();
+            let args: Vec<String> = a["args"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect();
             let ws = s("workspace").map(std::path::PathBuf::from);
             let r = ops::run(
                 &t,
-                ops::RunOpts { workspace: ws.as_deref(), backend: None, args, argv_override: None, interactive: false, verbose: false, capture: true },
+                ops::RunOpts {
+                    workspace: ws.as_deref(),
+                    backend: None,
+                    args,
+                    argv_override: None,
+                    interactive: false,
+                    verbose: false,
+                    capture: true,
+                },
             )
             .map_err(e)?;
-            Ok(format!("exit code: {}\n--- stdout ---\n{}\n--- stderr ---\n{}", r.code, r.stdout, r.stderr))
+            Ok(format!(
+                "exit code: {}\n--- stdout ---\n{}\n--- stderr ---\n{}",
+                r.code, r.stdout, r.stderr
+            ))
         }
         _ => Err(format!("unknown tool {name}")),
     }
@@ -158,8 +215,12 @@ pub fn handle(msg: &Value) -> Option<Value> {
             let name = msg["params"]["name"].as_str().unwrap_or("");
             let args = msg["params"]["arguments"].clone();
             Ok(match call(name, &args) {
-                Ok(text) => json!({ "content": [{ "type": "text", "text": text }], "isError": false }),
-                Err(err) => json!({ "content": [{ "type": "text", "text": err }], "isError": true }),
+                Ok(text) => {
+                    json!({ "content": [{ "type": "text", "text": text }], "isError": false })
+                }
+                Err(err) => {
+                    json!({ "content": [{ "type": "text", "text": err }], "isError": true })
+                }
             })
         }
         m if m.starts_with("notifications/") => return None,
@@ -182,7 +243,9 @@ pub fn serve() -> Result<i32> {
         }
         let resp = match serde_json::from_str::<Value>(&line) {
             Ok(msg) => handle(&msg),
-            Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": e.to_string() } })),
+            Err(e) => Some(
+                json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": e.to_string() } }),
+            ),
         };
         if let Some(r) = resp {
             writeln!(out, "{r}")?;

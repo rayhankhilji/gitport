@@ -31,13 +31,19 @@ impl HostRule {
             None => (s.clone(), None),
         };
         let valid_host = |h: &str| {
-            !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.') && !h.starts_with('.')
+            !h.is_empty()
+                && h.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+                && !h.starts_with('.')
         };
         if let Some(rest) = host.strip_prefix("*.") {
             if !valid_host(rest) || !rest.contains('.') && rest != "localhost" {
                 return None;
             }
-            return Some(HostRule::Suffix { suffix: format!(".{rest}"), port });
+            return Some(HostRule::Suffix {
+                suffix: format!(".{rest}"),
+                port,
+            });
         }
         if !valid_host(&host) {
             return None;
@@ -50,7 +56,9 @@ impl HostRule {
         match self {
             HostRule::Any => true,
             HostRule::Exact { host: h, port: p } => *h == host && p.map_or(true, |p| p == port),
-            HostRule::Suffix { suffix, port: p } => host.ends_with(suffix.as_str()) && p.map_or(true, |p| p == port),
+            HostRule::Suffix { suffix, port: p } => {
+                host.ends_with(suffix.as_str()) && p.map_or(true, |p| p == port)
+            }
         }
     }
 }
@@ -68,7 +76,7 @@ impl NetPolicy {
             return NetPolicy::None;
         }
         let rules: Vec<HostRule> = entries.iter().filter_map(|e| HostRule::parse(e)).collect();
-        if rules.iter().any(|r| *r == HostRule::Any) {
+        if rules.contains(&HostRule::Any) {
             NetPolicy::All
         } else if rules.is_empty() {
             NetPolicy::None
@@ -94,13 +102,18 @@ pub enum ProxyAddr {
 }
 
 /// Start the filtering proxy on a background thread.
-pub fn start_proxy(policy: NetPolicy, unix_path: Option<&std::path::Path>, verbose: bool) -> Result<ProxyAddr> {
+pub fn start_proxy(
+    policy: NetPolicy,
+    unix_path: Option<&std::path::Path>,
+    verbose: bool,
+) -> Result<ProxyAddr> {
     let policy = Arc::new(policy);
     let upstream = Arc::new(upstream_proxy());
     #[cfg(unix)]
     if let Some(p) = unix_path {
         let _ = std::fs::remove_file(p);
-        let l = std::os::unix::net::UnixListener::bind(p).with_context(|| format!("binding proxy socket {}", p.display()))?;
+        let l = std::os::unix::net::UnixListener::bind(p)
+            .with_context(|| format!("binding proxy socket {}", p.display()))?;
         let (pol, up) = (policy.clone(), upstream.clone());
         thread::spawn(move || {
             for c in l.incoming().flatten() {
@@ -136,8 +149,14 @@ fn upstream_proxy() -> Option<(String, u16)> {
     let v = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
         .iter()
         .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))?;
-    let v = v.trim_start_matches("http://").trim_start_matches("https://");
-    let v = v.rsplit_once('@').map(|(_, h)| h).unwrap_or(v).trim_end_matches('/');
+    let v = v
+        .trim_start_matches("http://")
+        .trim_start_matches("https://");
+    let v = v
+        .rsplit_once('@')
+        .map(|(_, h)| h)
+        .unwrap_or(v)
+        .trim_end_matches('/');
     let (h, p) = v.rsplit_once(':')?;
     Some((h.to_string(), p.parse().ok()?))
 }
@@ -147,7 +166,10 @@ fn read_head<R: Read>(r: &mut R) -> io::Result<Vec<u8>> {
     let mut b = [0u8; 1];
     while !buf.ends_with(b"\r\n\r\n") {
         if r.read(&mut b)? == 0 || buf.len() > 32 * 1024 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "bad request head"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "bad request head",
+            ));
         }
         buf.push(b[0]);
     }
@@ -157,7 +179,10 @@ fn read_head<R: Read>(r: &mut R) -> io::Result<Vec<u8>> {
 fn split_host_port(s: &str, default: u16) -> Option<(String, u16)> {
     if let Some(rest) = s.strip_prefix('[') {
         let (h, after) = rest.split_once(']')?;
-        let port = after.strip_prefix(':').and_then(|p| p.parse().ok()).unwrap_or(default);
+        let port = after
+            .strip_prefix(':')
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(default);
         return Some((h.to_string(), port));
     }
     match s.rsplit_once(':') {
@@ -166,7 +191,13 @@ fn split_host_port(s: &str, default: u16) -> Option<(String, u16)> {
     }
 }
 
-fn handle_client<R, W>(mut r: R, mut w: W, policy: &NetPolicy, upstream: &Option<(String, u16)>, verbose: bool) -> Result<()>
+fn handle_client<R, W>(
+    mut r: R,
+    mut w: W,
+    policy: &NetPolicy,
+    upstream: &Option<(String, u16)>,
+    verbose: bool,
+) -> Result<()>
 where
     R: Read + Send + 'static,
     W: Write + Send + 'static,
@@ -181,7 +212,9 @@ where
         let (h, p) = split_host_port(target, 443).context("bad CONNECT target")?;
         (h, p, true)
     } else {
-        let rest = target.strip_prefix("http://").context("only absolute http:// URLs or CONNECT are proxied")?;
+        let rest = target
+            .strip_prefix("http://")
+            .context("only absolute http:// URLs or CONNECT are proxied")?;
         let authority = rest.split('/').next().unwrap_or("");
         let (h, p) = split_host_port(authority, 80).context("bad URL")?;
         (h, p, false)
@@ -199,10 +232,17 @@ where
         Some((uh, up_port)) => {
             let mut s = TcpStream::connect((uh.as_str(), *up_port))?;
             if is_connect || port != 80 {
-                write!(s, "CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n")?;
+                write!(
+                    s,
+                    "CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n"
+                )?;
                 let resp = read_head(&mut s)?;
                 let line = String::from_utf8_lossy(&resp);
-                if !line.split_whitespace().nth(1).is_some_and(|c| c.starts_with('2')) {
+                if !line
+                    .split_whitespace()
+                    .nth(1)
+                    .is_some_and(|c| c.starts_with('2'))
+                {
                     let _ = write!(w, "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
                     return Ok(());
                 }
@@ -248,8 +288,14 @@ pub fn run_shim(uds: &std::path::Path, port: u16, argv: &[String]) -> Result<i32
         for c in l.incoming().flatten() {
             let uds = uds.clone();
             thread::spawn(move || {
-                let Ok(u) = UnixStream::connect(&uds) else { return };
-                let (Ok(mut cr), Ok(mut uw), Ok(mut ur)) = (c.try_clone(), u.try_clone(), u.try_clone()) else { return };
+                let Ok(u) = UnixStream::connect(&uds) else {
+                    return;
+                };
+                let (Ok(mut cr), Ok(mut uw), Ok(mut ur)) =
+                    (c.try_clone(), u.try_clone(), u.try_clone())
+                else {
+                    return;
+                };
                 let mut cw = c;
                 let t = thread::spawn(move || {
                     let _ = io::copy(&mut cr, &mut uw);
@@ -261,7 +307,10 @@ pub fn run_shim(uds: &std::path::Path, port: u16, argv: &[String]) -> Result<i32
         }
     });
     let (cmd, args) = argv.split_first().context("shim: missing command")?;
-    let status = std::process::Command::new(cmd).args(args).status().with_context(|| format!("shim: running {cmd}"))?;
+    let status = std::process::Command::new(cmd)
+        .args(args)
+        .status()
+        .with_context(|| format!("shim: running {cmd}"))?;
     Ok(status.code().unwrap_or(1))
 }
 
@@ -289,10 +338,16 @@ mod tests {
 
     #[test]
     fn proxy_blocks_undeclared_hosts() {
-        let addr = start_proxy(NetPolicy::Allow(vec![HostRule::parse("allowed.example").unwrap()]), None, false).unwrap();
+        let addr = start_proxy(
+            NetPolicy::Allow(vec![HostRule::parse("allowed.example").unwrap()]),
+            None,
+            false,
+        )
+        .unwrap();
         let ProxyAddr::Tcp(port) = addr else { panic!() };
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        s.write_all(b"CONNECT evil.example:443 HTTP/1.1\r\nHost: evil.example:443\r\n\r\n").unwrap();
+        s.write_all(b"CONNECT evil.example:443 HTTP/1.1\r\nHost: evil.example:443\r\n\r\n")
+            .unwrap();
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
         assert!(out.starts_with("HTTP/1.1 403"), "{out}");

@@ -13,7 +13,10 @@ fn file_path() -> PathBuf {
 }
 
 fn load_file() -> BTreeMap<String, String> {
-    std::fs::read_to_string(file_path()).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
+    std::fs::read_to_string(file_path())
+        .ok()
+        .and_then(|t| toml::from_str(&t).ok())
+        .unwrap_or_default()
 }
 
 fn save_file(m: &BTreeMap<String, String>) -> Result<()> {
@@ -39,7 +42,10 @@ struct Index {
 }
 
 fn update_index(name: &str, present: bool) {
-    let mut idx: Index = std::fs::read_to_string(index_path()).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
+    let mut idx: Index = std::fs::read_to_string(index_path())
+        .ok()
+        .and_then(|t| toml::from_str(&t).ok())
+        .unwrap_or_default();
     idx.names.retain(|n| n != name);
     if present {
         idx.names.push(name.into());
@@ -50,14 +56,20 @@ fn update_index(name: &str, present: bool) {
 }
 
 fn use_file() -> bool {
-    std::env::var("GITPORT_SECRETS").map(|v| v == "file").unwrap_or(false)
+    std::env::var("GITPORT_SECRETS")
+        .map(|v| v == "file")
+        .unwrap_or(false)
 }
 
 pub fn set(name: &str, value: &str) -> Result<&'static str> {
     if !crate::manifest::valid_env_name(name) {
         anyhow::bail!("secret names must look like ENV_VARS (A-Z, 0-9, _)");
     }
-    let stored = if !use_file() && keyring::Entry::new(SERVICE, name).and_then(|e| e.set_password(value)).is_ok() {
+    let stored = if !use_file()
+        && keyring::Entry::new(SERVICE, name)
+            .and_then(|e| e.set_password(value))
+            .is_ok()
+    {
         "OS keychain"
     } else {
         let mut m = load_file();
@@ -91,7 +103,10 @@ pub fn remove(name: &str) -> Result<()> {
 }
 
 pub fn list() -> Vec<String> {
-    let idx: Index = std::fs::read_to_string(index_path()).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default();
+    let idx: Index = std::fs::read_to_string(index_path())
+        .ok()
+        .and_then(|t| toml::from_str(&t).ok())
+        .unwrap_or_default();
     idx.names
 }
 
@@ -100,7 +115,11 @@ pub fn resolve(names: &[String]) -> (BTreeMap<String, String>, Vec<String>) {
     let mut found = BTreeMap::new();
     let mut missing = vec![];
     for n in names {
-        match std::env::var(n).ok().filter(|v| !v.is_empty()).or_else(|| get(n)) {
+        match std::env::var(n)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .or_else(|| get(n))
+        {
             Some(v) => {
                 found.insert(n.clone(), v);
             }

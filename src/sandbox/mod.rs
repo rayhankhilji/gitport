@@ -53,7 +53,10 @@ pub enum NetSetup {
     /// Host-loopback TCP proxy (Seatbelt, advisory Docker).
     TcpProxy(u16),
     /// Unix-socket proxy bridged into an isolated netns by `gitport __shim`.
-    UdsProxy { socket: PathBuf, inner_port: u16 },
+    UdsProxy {
+        socket: PathBuf,
+        inner_port: u16,
+    },
 }
 
 pub trait Backend {
@@ -77,7 +80,10 @@ impl Backend for NoSandbox {
     }
     fn command(&self, spec: &Spec, net: &NetSetup) -> Result<Command> {
         let mut c = Command::new(&spec.argv[0]);
-        c.args(&spec.argv[1..]).current_dir(&spec.cwd).env_clear().envs(&spec.env);
+        c.args(&spec.argv[1..])
+            .current_dir(&spec.cwd)
+            .env_clear()
+            .envs(&spec.env);
         apply_proxy_env(&mut c, net);
         Ok(c)
     }
@@ -90,7 +96,9 @@ pub fn backend_by_name(name: &str) -> Result<Box<dyn Backend>> {
         "docker" | "podman" => Box::new(docker::Docker::detect()),
         "wasm" | "wasmtime" => Box::new(wasm::Wasm),
         "none" => Box::new(NoSandbox),
-        other => bail!("unknown backend {other:?} (expected auto, bwrap, seatbelt, docker, wasm, none)"),
+        other => {
+            bail!("unknown backend {other:?} (expected auto, bwrap, seatbelt, docker, wasm, none)")
+        }
     })
 }
 
@@ -98,7 +106,10 @@ pub fn backend_by_name(name: &str) -> Result<Box<dyn Backend>> {
 pub fn select(requested: Option<&str>, runtime: &str) -> Result<Box<dyn Backend>> {
     let requested = requested.filter(|s| !s.is_empty() && *s != "auto");
     let cfg = crate::store::Config::load().backend;
-    let choice = requested.map(String::from).or(cfg).unwrap_or_else(|| "auto".into());
+    let choice = requested
+        .map(String::from)
+        .or(cfg)
+        .unwrap_or_else(|| "auto".into());
     if choice == "none" {
         return Ok(Box::new(NoSandbox));
     }
@@ -160,7 +171,15 @@ pub fn expand_path(p: &str, workspace: &Path, pkg: &Path, tmp: &Path) -> PathBuf
     }
 }
 
-const SYSTEM_PREFIXES: &[&str] = &["/usr/", "/bin/", "/sbin/", "/lib", "/opt/homebrew/", "/System/", "/Library/"];
+const SYSTEM_PREFIXES: &[&str] = &[
+    "/usr/",
+    "/bin/",
+    "/sbin/",
+    "/lib",
+    "/opt/homebrew/",
+    "/System/",
+    "/Library/",
+];
 
 /// For a command name, find the read-only prefix that must be visible for it to run.
 fn toolchain_for(cmd: &str, path_env: &str) -> Option<(PathBuf, PathBuf)> {
@@ -178,7 +197,11 @@ fn toolchain_for(cmd: &str, path_env: &str) -> Option<(PathBuf, PathBuf)> {
     let prefix = real_bin.parent()?.to_path_buf();
     let home = real_home();
     // Never expose all of $HOME or ~/.local (keyrings, app data live there): bind only the bin dir.
-    let prefix = if prefix == home || prefix == home.join(".local") || prefix == Path::new("/") || prefix == Path::new("/usr/local") {
+    let prefix = if prefix == home
+        || prefix == home.join(".local")
+        || prefix == Path::new("/")
+        || prefix == Path::new("/usr/local")
+    {
         real_bin.to_path_buf()
     } else {
         prefix
@@ -208,7 +231,9 @@ pub fn build_spec(i: SpecInput) -> Result<Spec> {
     std::fs::create_dir_all(&tmp)?;
     let pkg = i.pkg_dir.to_path_buf();
     let ws = i.workspace.to_path_buf();
-    let exp = |v: &[String]| -> Vec<PathBuf> { v.iter().map(|p| expand_path(p, &ws, &pkg, &tmp)).collect() };
+    let exp = |v: &[String]| -> Vec<PathBuf> {
+        v.iter().map(|p| expand_path(p, &ws, &pkg, &tmp)).collect()
+    };
 
     let (read, write, net_entries) = if i.install_phase {
         (vec![], vec![], m.install_net())
@@ -228,7 +253,12 @@ pub fn build_spec(i: SpecInput) -> Result<Spec> {
     let mut path_dirs: Vec<PathBuf> = vec![];
     let mut cmds: Vec<String> = vec![i.argv[0].clone()];
     if i.install_phase {
-        cmds.extend(["npm", "node", "python3", "pip", "uv", "cargo", "rustc", "go", "git"].map(String::from));
+        cmds.extend(
+            [
+                "npm", "node", "python3", "pip", "uv", "cargo", "rustc", "go", "git",
+            ]
+            .map(String::from),
+        );
     } else {
         cmds.extend(m.ports.exec.iter().cloned());
         if m.runtime() == "node" {
@@ -252,16 +282,31 @@ pub fn build_spec(i: SpecInput) -> Result<Spec> {
         toolchain.push(rustup.clone());
         env.insert("RUSTUP_HOME".into(), rustup.display().to_string());
     }
-    for extra in [".gitport/bin", "node_modules/.bin", ".venv/bin", "target/release"] {
+    for extra in [
+        ".gitport/bin",
+        "node_modules/.bin",
+        ".venv/bin",
+        "target/release",
+    ] {
         path_dirs.push(pkg.join(extra));
     }
-    for sys in ["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin"] {
+    for sys in [
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+        "/opt/homebrew/bin",
+    ] {
         let p = PathBuf::from(sys);
         if p.exists() && !path_dirs.contains(&p) {
             path_dirs.push(p);
         }
     }
-    let path_str = std::env::join_paths(&path_dirs).context("building PATH")?.to_string_lossy().to_string();
+    let path_str = std::env::join_paths(&path_dirs)
+        .context("building PATH")?
+        .to_string_lossy()
+        .to_string();
 
     env.insert("PATH".into(), path_str.clone());
     env.insert("HOME".into(), home.display().to_string());
@@ -290,7 +335,10 @@ pub fn build_spec(i: SpecInput) -> Result<Spec> {
     // Resolve argv[0]: package-relative paths stay as absolute paths into the package.
     let mut argv = i.argv.clone();
     if argv[0].contains('/') && !argv[0].starts_with('/') {
-        argv[0] = pkg.join(argv[0].trim_start_matches("./")).display().to_string();
+        argv[0] = pkg
+            .join(argv[0].trim_start_matches("./"))
+            .display()
+            .to_string();
     } else if !argv[0].contains('/') {
         if let Ok(p) = which::which_in(&argv[0], Some(&path_str), &pkg) {
             argv[0] = p.display().to_string();
@@ -342,10 +390,18 @@ pub fn apply_proxy_env(c: &mut Command, net: &NetSetup) {
         _ => return,
     };
     let url = format!("http://127.0.0.1:{port}");
-    for k in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"] {
+    for k in [
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ] {
         c.env(k, &url);
     }
-    c.env("NO_PROXY", "localhost,127.0.0.1").env("no_proxy", "localhost,127.0.0.1");
+    c.env("NO_PROXY", "localhost,127.0.0.1")
+        .env("no_proxy", "localhost,127.0.0.1");
     // Node ≥22.21/24.5 honors proxy env vars only with this flag.
     c.env("NODE_USE_ENV_PROXY", "1");
 }
@@ -367,7 +423,10 @@ pub fn prepare_net(b: &dyn Backend, spec: &Spec, verbose: bool) -> Result<NetSet
                 }
                 let socket = dir.join("proxy.sock");
                 net::start_proxy(policy.clone(), Some(&socket), verbose)?;
-                NetSetup::UdsProxy { socket, inner_port: 18080 }
+                NetSetup::UdsProxy {
+                    socket,
+                    inner_port: 18080,
+                }
             } else {
                 match net::start_proxy(policy.clone(), None, verbose)? {
                     net::ProxyAddr::Tcp(p) => NetSetup::TcpProxy(p),
@@ -386,7 +445,9 @@ pub fn run(b: &dyn Backend, spec: &Spec, verbose: bool) -> Result<i32> {
     if verbose {
         eprintln!("gitport: [{}] {}", b.name(), describe(&cmd));
     }
-    let status = cmd.status().with_context(|| format!("starting sandbox ({})", b.name()))?;
+    let status = cmd
+        .status()
+        .with_context(|| format!("starting sandbox ({})", b.name()))?;
     if let NetSetup::UdsProxy { socket, .. } = &net {
         let _ = std::fs::remove_file(socket);
         if let Some(d) = socket.parent() {
@@ -406,7 +467,10 @@ pub fn describe(c: &Command) -> String {
 }
 
 pub fn shell_quote(s: &str) -> String {
-    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_./=:@,+".contains(c)) {
+    if !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_./=:@,+".contains(c))
+    {
         s.to_string()
     } else {
         format!("'{}'", s.replace('\'', "'\\''"))
@@ -425,8 +489,14 @@ mod tests {
         assert_eq!(expand_path("$WORKSPACE", ws, pkg, tmp), PathBuf::from("/w"));
         assert_eq!(expand_path("./src", ws, pkg, tmp), PathBuf::from("/w/src"));
         assert_eq!(expand_path("src", ws, pkg, tmp), PathBuf::from("/w/src"));
-        assert_eq!(expand_path("$PKG/data", ws, pkg, tmp), PathBuf::from("/p/data"));
+        assert_eq!(
+            expand_path("$PKG/data", ws, pkg, tmp),
+            PathBuf::from("/p/data")
+        );
         assert_eq!(expand_path("/etc/x", ws, pkg, tmp), PathBuf::from("/etc/x"));
-        assert_eq!(expand_path("$WORKSPACE/a/b", ws, pkg, tmp), PathBuf::from("/w/a/b"));
+        assert_eq!(
+            expand_path("$WORKSPACE/a/b", ws, pkg, tmp),
+            PathBuf::from("/w/a/b")
+        );
     }
 }

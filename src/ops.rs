@@ -28,7 +28,9 @@ impl Target {
     }
     fn from_fetched(f: Fetched, name: Option<&str>) -> Target {
         Target {
-            name: name.map(String::from).unwrap_or_else(|| f.manifest.package.name.clone()),
+            name: name
+                .map(String::from)
+                .unwrap_or_else(|| f.manifest.package.name.clone()),
             id: f.id,
             manifest_text: f.manifest_text,
             manifest: f.manifest,
@@ -44,7 +46,13 @@ impl Target {
 
 pub fn load_installed(i: &Installed) -> Result<Target> {
     let mpath = store::pkg_meta_dir(&i.name).join("manifest.toml");
-    let text = std::fs::read_to_string(&mpath).with_context(|| format!("missing {}; reinstall with `gitport add {}`", mpath.display(), i.id))?;
+    let text = std::fs::read_to_string(&mpath).with_context(|| {
+        format!(
+            "missing {}; reinstall with `gitport add {}`",
+            mpath.display(),
+            i.id
+        )
+    })?;
     if manifest::sha256_hex(&text) != i.manifest_sha256 {
         bail!("manifest for {} changed on disk since it was approved (expected sha256 {}); reinstall to re-approve", i.name, i.manifest_sha256);
     }
@@ -75,7 +83,11 @@ pub fn resolve(target: &str, name: Option<&str>) -> Result<Target> {
     let r = PkgRef::parse(target)?;
     let f = fetch::fetch(&r)?;
     if !f.validation.is_valid() {
-        bail!("{} has an invalid manifest:\n  {}", f.id, f.validation.errors.join("\n  "));
+        bail!(
+            "{} has an invalid manifest:\n  {}",
+            f.id,
+            f.validation.errors.join("\n  ")
+        );
     }
     Ok(Target::from_fetched(f, name))
 }
@@ -98,7 +110,11 @@ pub fn install(t: &Target, backend: Option<&str>, verbose: bool) -> Result<()> {
     }
     let b = sandbox::select(backend.or(t.backend.as_deref()), t.manifest.runtime())?;
     for step in &steps {
-        eprintln!("{} {}", crate::ui::dim(&format!("gitport: [{} install]", b.name())), step.join(" "));
+        eprintln!(
+            "{} {}",
+            crate::ui::dim(&format!("gitport: [{} install]", b.name())),
+            step.join(" ")
+        );
         let spec = sandbox::build_spec(SpecInput {
             name: &t.name,
             manifest: &t.manifest,
@@ -150,9 +166,13 @@ pub fn record(t: &Target, backend: Option<&str>, clients: Vec<String>) -> Result
 pub fn workspace_for(name: &str, explicit: Option<&Path>) -> Result<PathBuf> {
     let ws = match explicit {
         Some(p) => p.to_path_buf(),
-        None => std::env::var("GITPORT_WORKSPACE").map(PathBuf::from).or_else(|_| std::env::current_dir())?,
+        None => std::env::var("GITPORT_WORKSPACE")
+            .map(PathBuf::from)
+            .or_else(|_| std::env::current_dir())?,
     };
-    let ws = ws.canonicalize().with_context(|| format!("workspace {} does not exist", ws.display()))?;
+    let ws = ws
+        .canonicalize()
+        .with_context(|| format!("workspace {} does not exist", ws.display()))?;
     let home = dirs::home_dir().and_then(|h| h.canonicalize().ok());
     if ws == Path::new("/") || Some(&ws) == home.as_ref() {
         let alt = store::state_dir(name).join("workspace");
@@ -183,18 +203,39 @@ pub struct RunResult {
     pub stderr: String,
 }
 
-pub fn build_run_spec(t: &Target, o: &RunOpts) -> Result<(Box<dyn sandbox::Backend>, sandbox::Spec)> {
+pub fn build_run_spec(
+    t: &Target,
+    o: &RunOpts,
+) -> Result<(Box<dyn sandbox::Backend>, sandbox::Spec)> {
     let ws = workspace_for(&t.name, o.workspace)?;
     let mut env_names = t.manifest.ports.env.clone();
     env_names.extend(t.grants.env.iter().cloned());
     let (env_values, missing) = crate::secrets::resolve(&env_names);
-    let required_missing: Vec<&String> =
-        missing.iter().filter(|n| t.manifest.secrets.get(*n).map(|s| s.required).unwrap_or(false)).collect();
+    let required_missing: Vec<&String> = missing
+        .iter()
+        .filter(|n| {
+            t.manifest
+                .secrets
+                .get(*n)
+                .map(|s| s.required)
+                .unwrap_or(false)
+        })
+        .collect();
     if !required_missing.is_empty() {
-        let hints: Vec<String> = required_missing.iter().map(|n| format!("gitport secret set {n}")).collect();
-        bail!("{} needs secrets that are not set: run `{}`", t.name, hints.join("` and `"));
+        let hints: Vec<String> = required_missing
+            .iter()
+            .map(|n| format!("gitport secret set {n}"))
+            .collect();
+        bail!(
+            "{} needs secrets that are not set: run `{}`",
+            t.name,
+            hints.join("` and `")
+        );
     }
-    let mut argv = o.argv_override.clone().unwrap_or_else(|| t.manifest.run.command.clone());
+    let mut argv = o
+        .argv_override
+        .clone()
+        .unwrap_or_else(|| t.manifest.run.command.clone());
     argv.extend(o.args.iter().cloned());
     let b = sandbox::select(o.backend.or(t.backend.as_deref()), t.manifest.runtime())?;
     let spec = sandbox::build_spec(SpecInput {
@@ -215,7 +256,11 @@ pub fn run(t: &Target, o: RunOpts) -> Result<RunResult> {
     let (b, spec) = build_run_spec(t, &o)?;
     if !o.capture {
         let code = sandbox::run(b.as_ref(), &spec, o.verbose)?;
-        return Ok(RunResult { code, stdout: String::new(), stderr: String::new() });
+        return Ok(RunResult {
+            code,
+            stdout: String::new(),
+            stderr: String::new(),
+        });
     }
     let net = sandbox::prepare_net(b.as_ref(), &spec, o.verbose)?;
     let mut cmd = b.command(&spec, &net)?;
@@ -225,17 +270,21 @@ pub fn run(t: &Target, o: RunOpts) -> Result<RunResult> {
         let s = String::from_utf8_lossy(v);
         if s.len() > 64 * 1024 {
             {
-            let mut end = 64 * 1024;
-            while !s.is_char_boundary(end) {
-                end -= 1;
+                let mut end = 64 * 1024;
+                while !s.is_char_boundary(end) {
+                    end -= 1;
+                }
+                format!("{}…[truncated]", &s[..end])
             }
-            format!("{}…[truncated]", &s[..end])
-        }
         } else {
             s.to_string()
         }
     };
-    Ok(RunResult { code: out.status.code().unwrap_or(1), stdout: cap(&out.stdout), stderr: cap(&out.stderr) })
+    Ok(RunResult {
+        code: out.status.code().unwrap_or(1),
+        stdout: cap(&out.stdout),
+        stderr: cap(&out.stderr),
+    })
 }
 
 pub fn grade_rank(g: &str) -> u8 {

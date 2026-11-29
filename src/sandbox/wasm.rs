@@ -12,7 +12,8 @@ impl Backend for Wasm {
         "wasm"
     }
     fn check(&self) -> Result<()> {
-        which::which("wasmtime").context("`wasmtime` not found; install from https://wasmtime.dev")?;
+        which::which("wasmtime")
+            .context("`wasmtime` not found; install from https://wasmtime.dev")?;
         Ok(())
     }
     fn command(&self, s: &Spec, net: &NetSetup) -> Result<Command> {
@@ -29,7 +30,11 @@ impl Backend for Wasm {
             }
             _ => bail!("the wasm backend cannot enforce a host allowlist yet; use ports.net = [] or [\"*\"], or another backend"),
         }
-        for d in std::iter::once(&s.pkg_dir).chain(&s.read).chain(&s.write).chain([&s.home, &s.tmp]) {
+        for d in std::iter::once(&s.pkg_dir)
+            .chain(&s.read)
+            .chain(&s.write)
+            .chain([&s.home, &s.tmp])
+        {
             let d = d.display();
             c.arg("--dir").arg(format!("{d}::{d}"));
         }
@@ -38,7 +43,10 @@ impl Backend for Wasm {
                 c.arg("--env").arg(format!("{k}={v}"));
             }
         }
-        c.arg(module).args(&s.argv[1..]).current_dir(&s.cwd).env_clear();
+        c.arg(module)
+            .args(&s.argv[1..])
+            .current_dir(&s.cwd)
+            .env_clear();
         Ok(c)
     }
 }

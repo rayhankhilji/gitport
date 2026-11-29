@@ -30,11 +30,22 @@ impl Docker {
 
     /// For `runtime = "docker"`: build the repo's Dockerfile into a content-addressed tag.
     pub fn build_image(&self, s: &Spec) -> Result<String> {
-        let tag = format!("gitport/{}:{}", s.name, crate::manifest::sha256_hex(&s.pkg_dir.display().to_string())[..12].to_string());
-        let ok = Command::new(self.bin).args(["image", "inspect", &tag]).output().map(|o| o.status.success()).unwrap_or(false);
+        let tag = format!(
+            "gitport/{}:{}",
+            s.name,
+            &crate::manifest::sha256_hex(&s.pkg_dir.display().to_string())[..12]
+        );
+        let ok = Command::new(self.bin)
+            .args(["image", "inspect", &tag])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
         if !ok {
             eprintln!("gitport: building container image {tag}");
-            let st = Command::new(self.bin).args(["build", "-t", &tag]).arg(&s.pkg_dir).status()?;
+            let st = Command::new(self.bin)
+                .args(["build", "-t", &tag])
+                .arg(&s.pkg_dir)
+                .status()?;
             if !st.success() {
                 bail!("{} build failed", self.bin);
             }
@@ -49,7 +60,11 @@ impl Backend for Docker {
     }
     fn check(&self) -> Result<()> {
         which::which(self.bin).with_context(|| format!("`{}` not found", self.bin))?;
-        let ok = Command::new(self.bin).arg("info").output().map(|o| o.status.success()).unwrap_or(false);
+        let ok = Command::new(self.bin)
+            .arg("info")
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
         if !ok {
             bail!("`{} info` failed; is the daemon running?", self.bin);
         }
@@ -61,7 +76,14 @@ impl Backend for Docker {
     }
     fn command(&self, s: &Spec, net: &NetSetup) -> Result<Command> {
         let mut c = Command::new(self.bin);
-        c.args(["run", "--rm", "-i", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512"]);
+        c.args([
+            "run",
+            "--rm",
+            "-i",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--pids-limit=512",
+        ]);
         if s.interactive {
             c.arg("-t");
         }
@@ -82,7 +104,8 @@ impl Backend for Docker {
         }
         let mount = |c: &mut Command, p: &std::path::Path, rw: bool| {
             let p = p.display().to_string();
-            c.arg("-v").arg(format!("{p}:{p}{}", if rw { "" } else { ":ro" }));
+            c.arg("-v")
+                .arg(format!("{p}:{p}{}", if rw { "" } else { ":ro" }));
         };
         mount(&mut c, &s.pkg_dir, s.pkg_writable);
         for r in &s.read {
@@ -96,7 +119,15 @@ impl Backend for Docker {
             let exe = std::env::current_exe()?.canonicalize()?;
             mount(&mut c, &exe, false);
             mount(&mut c, socket.parent().unwrap(), true);
-            let mut shim = vec![exe.display().to_string(), "__shim".into(), "--uds".into(), socket.display().to_string(), "--port".into(), inner_port.to_string(), "--".into()];
+            let mut shim = vec![
+                exe.display().to_string(),
+                "__shim".into(),
+                "--uds".into(),
+                socket.display().to_string(),
+                "--port".into(),
+                inner_port.to_string(),
+                "--".into(),
+            ];
             shim.extend(argv);
             argv = shim;
         }
@@ -111,21 +142,34 @@ impl Backend for Docker {
         apply_proxy_env(&mut probe, net);
         for (k, v) in probe.get_envs() {
             if let Some(v) = v {
-                let v = v.to_string_lossy().replace("127.0.0.1", if matches!(net, NetSetup::TcpProxy(_)) { "host.docker.internal" } else { "127.0.0.1" });
+                let v = v.to_string_lossy().replace(
+                    "127.0.0.1",
+                    if matches!(net, NetSetup::TcpProxy(_)) {
+                        "host.docker.internal"
+                    } else {
+                        "127.0.0.1"
+                    },
+                );
                 c.arg("-e").arg(format!("{}={v}", k.to_string_lossy()));
             }
         }
         c.arg("-w").arg(&s.cwd);
         if s.runtime == "docker" {
             c.arg(self.build_image(s)?);
-            if argv.first().map(|a| a.ends_with("@entrypoint")).unwrap_or(false) {
+            if argv
+                .first()
+                .map(|a| a.ends_with("@entrypoint"))
+                .unwrap_or(false)
+            {
                 argv.remove(0);
             }
         } else {
             c.arg(Self::image_for(&s.runtime));
             // argv[0] may have been resolved to a host path; inside the image use the bare name.
             if let Some(first) = argv.first_mut() {
-                if !first.starts_with(&s.pkg_dir.display().to_string()) && !first.contains("gitport") {
+                if !first.starts_with(&s.pkg_dir.display().to_string())
+                    && !first.contains("gitport")
+                {
                     if let Some(base) = std::path::Path::new(first).file_name() {
                         *first = base.to_string_lossy().to_string();
                     }
@@ -139,6 +183,13 @@ impl Backend for Docker {
 
 #[cfg(unix)]
 fn unsafe_uid() -> String {
-    let out = |a: &str| Command::new("id").arg(a).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_else(|| "1000".into());
+    let out = |a: &str| {
+        Command::new("id")
+            .arg(a)
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_else(|| "1000".into())
+    };
     format!("{}:{}", out("-u"), out("-g"))
 }

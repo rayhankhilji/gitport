@@ -13,7 +13,13 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<(String, String)>) {
         } else if p.extension().and_then(|x| x.to_str()) == Some("toml") {
             let rel = p.strip_prefix(base).unwrap().with_extension("");
             let key = rel.to_string_lossy().replace('\\', "/");
-            out.push((key, p.canonicalize().unwrap().to_string_lossy().replace('\\', "/")));
+            out.push((
+                key,
+                p.canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            ));
         }
     }
 }
@@ -33,5 +39,9 @@ fn main() {
         }
         code.push_str("];\n");
     }
-    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("embedded.rs"), code).unwrap();
+    fs::write(
+        Path::new(&env::var("OUT_DIR").unwrap()).join("embedded.rs"),
+        code,
+    )
+    .unwrap();
 }

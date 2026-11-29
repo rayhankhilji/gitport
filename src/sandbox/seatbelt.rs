@@ -64,7 +64,10 @@ pub fn profile(s: &Spec, net: &NetSetup) -> String {
     match net {
         NetSetup::None => {}
         NetSetup::All => p.push_str("(allow network*)\n(allow system-socket)\n"),
-        NetSetup::TcpProxy(port) | NetSetup::UdsProxy { inner_port: port, .. } => {
+        NetSetup::TcpProxy(port)
+        | NetSetup::UdsProxy {
+            inner_port: port, ..
+        } => {
             p.push_str(&format!("(allow network-outbound (remote ip \"localhost:{port}\"))\n(allow system-socket)\n"));
         }
     }
@@ -118,7 +121,10 @@ mod tests {
         };
         let p = profile(&s, &NetSetup::TcpProxy(4567));
         assert!(p.starts_with("(version 1)\n(deny default)"));
-        assert!(p.contains("(subpath \"/pkg\\\"x\")"), "quotes must be escaped: {p}");
+        assert!(
+            p.contains("(subpath \"/pkg\\\"x\")"),
+            "quotes must be escaped: {p}"
+        );
         assert!(p.contains("localhost:4567"));
         assert!(!p.contains("(allow network*)"));
         assert!(!profile(&s, &NetSetup::None).contains("network-outbound"));

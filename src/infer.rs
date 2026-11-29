@@ -9,7 +9,11 @@ pub fn default_install_net(runtime: &str) -> Vec<String> {
         "node" => &["registry.npmjs.org"],
         "python" => &["pypi.org", "files.pythonhosted.org"],
         "rust" => &["index.crates.io", "static.crates.io", "crates.io"],
-        "go" => &["proxy.golang.org", "sum.golang.org", "storage.googleapis.com"],
+        "go" => &[
+            "proxy.golang.org",
+            "sum.golang.org",
+            "storage.googleapis.com",
+        ],
         _ => &[],
     };
     v.iter().map(|s| s.to_string()).collect()
@@ -28,7 +32,9 @@ pub fn default_install_steps(runtime: &str, dir: &Path) -> Vec<Vec<String>> {
             } else if dir.join("package.json").exists() {
                 steps.push(argv(&["npm", "install", "--no-audit", "--no-fund"]));
             }
-            if read_json(&dir.join("package.json")).is_some_and(|p| p["scripts"]["build"].is_string()) {
+            if read_json(&dir.join("package.json"))
+                .is_some_and(|p| p["scripts"]["build"].is_string())
+            {
                 steps.push(argv(&["npm", "run", "build"]));
             }
             steps
@@ -36,9 +42,20 @@ pub fn default_install_steps(runtime: &str, dir: &Path) -> Vec<Vec<String>> {
         "python" => {
             let mut steps = vec![argv(&["python3", "-m", "venv", ".venv"])];
             if dir.join("pyproject.toml").exists() || dir.join("setup.py").exists() {
-                steps.push(argv(&[".venv/bin/pip", "install", "--disable-pip-version-check", "."]));
+                steps.push(argv(&[
+                    ".venv/bin/pip",
+                    "install",
+                    "--disable-pip-version-check",
+                    ".",
+                ]));
             } else if dir.join("requirements.txt").exists() {
-                steps.push(argv(&[".venv/bin/pip", "install", "--disable-pip-version-check", "-r", "requirements.txt"]));
+                steps.push(argv(&[
+                    ".venv/bin/pip",
+                    "install",
+                    "--disable-pip-version-check",
+                    "-r",
+                    "requirements.txt",
+                ]));
             }
             steps
         }
@@ -58,7 +75,10 @@ fn read_toml(p: &Path) -> Option<toml::Value> {
 
 pub fn sanitize_name(s: &str) -> String {
     let s = s.rsplit('/').next().unwrap_or(s).to_ascii_lowercase();
-    let mut out: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let mut out: String = s
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
     while out.contains("--") {
         out = out.replace("--", "-");
     }
@@ -76,9 +96,15 @@ pub fn sanitize_name(s: &str) -> String {
 pub fn infer(dir: &Path, fallback_name: &str) -> Result<Manifest> {
     let mut m = Manifest {
         schema: Some(1),
-        package: Package { name: sanitize_name(fallback_name), ..Default::default() },
+        package: Package {
+            name: sanitize_name(fallback_name),
+            ..Default::default()
+        },
         run: Run::default(),
-        ports: Ports { read: vec!["$WORKSPACE".into()], ..Default::default() },
+        ports: Ports {
+            read: vec!["$WORKSPACE".into()],
+            ..Default::default()
+        },
         ..Default::default()
     };
     if let Some(pj) = read_json(&dir.join("package.json")) {
@@ -88,14 +114,24 @@ pub fn infer(dir: &Path, fallback_name: &str) -> Result<Manifest> {
         m.package.description = pj["description"].as_str().map(String::from);
         m.package.version = pj["version"].as_str().map(String::from);
         m.package.license = pj["license"].as_str().map(String::from);
-        let deps = |k: &str| pj[k].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+        let deps = |k: &str| {
+            pj[k]
+                .as_object()
+                .map(|o| o.keys().cloned().collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
         let all: Vec<String> = [deps("dependencies"), deps("devDependencies")].concat();
-        if all.iter().any(|d| d == "@modelcontextprotocol/sdk" || d == "fastmcp") {
+        if all
+            .iter()
+            .any(|d| d == "@modelcontextprotocol/sdk" || d == "fastmcp")
+        {
             m.package.kind = Some("mcp-server".into());
         }
         let bin = match &pj["bin"] {
             serde_json::Value::String(s) => Some(s.clone()),
-            serde_json::Value::Object(o) => o.values().next().and_then(|v| v.as_str()).map(String::from),
+            serde_json::Value::Object(o) => {
+                o.values().next().and_then(|v| v.as_str()).map(String::from)
+            }
             _ => None,
         };
         m.run.runtime = Some("node".into());
@@ -109,24 +145,43 @@ pub fn infer(dir: &Path, fallback_name: &str) -> Result<Manifest> {
         return Ok(m);
     }
     let pyproject = read_toml(&dir.join("pyproject.toml"));
-    if pyproject.is_some() || dir.join("requirements.txt").exists() || dir.join("setup.py").exists() {
+    if pyproject.is_some() || dir.join("requirements.txt").exists() || dir.join("setup.py").exists()
+    {
         m.run.runtime = Some("python".into());
         if let Some(pp) = &pyproject {
             let proj = &pp["project"];
             if let Some(n) = proj.get("name").and_then(|v| v.as_str()) {
                 m.package.name = sanitize_name(n);
             }
-            m.package.description = proj.get("description").and_then(|v| v.as_str()).map(String::from);
-            m.package.version = proj.get("version").and_then(|v| v.as_str()).map(String::from);
+            m.package.description = proj
+                .get("description")
+                .and_then(|v| v.as_str())
+                .map(String::from);
+            m.package.version = proj
+                .get("version")
+                .and_then(|v| v.as_str())
+                .map(String::from);
             let deps: Vec<String> = proj
                 .get("dependencies")
                 .and_then(|d| d.as_array())
-                .map(|a| a.iter().filter_map(|v| v.as_str()).map(|s| s.to_ascii_lowercase()).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str())
+                        .map(|s| s.to_ascii_lowercase())
+                        .collect()
+                })
                 .unwrap_or_default();
-            if deps.iter().any(|d| d.starts_with("mcp") || d.starts_with("fastmcp")) {
+            if deps
+                .iter()
+                .any(|d| d.starts_with("mcp") || d.starts_with("fastmcp"))
+            {
                 m.package.kind = Some("mcp-server".into());
             }
-            if let Some(script) = proj.get("scripts").and_then(|s| s.as_table()).and_then(|t| t.keys().next()) {
+            if let Some(script) = proj
+                .get("scripts")
+                .and_then(|s| s.as_table())
+                .and_then(|t| t.keys().next())
+            {
                 m.run.command = vec![format!(".venv/bin/{script}")];
                 return Ok(m);
             }
@@ -148,19 +203,35 @@ pub fn infer(dir: &Path, fallback_name: &str) -> Result<Manifest> {
             .or_else(|| ct.get("package").and_then(|p| p.get("name")))
             .and_then(|v| v.as_str())
             .map(String::from);
-        let Some(name) = name else { bail!("Cargo.toml has no package name (workspace?); add a gitport.toml") };
+        let Some(name) = name else {
+            bail!("Cargo.toml has no package name (workspace?); add a gitport.toml")
+        };
         m.package.name = sanitize_name(&name);
-        m.package.description = ct.get("package").and_then(|p| p.get("description")).and_then(|v| v.as_str()).map(String::from);
+        m.package.description = ct
+            .get("package")
+            .and_then(|p| p.get("description"))
+            .and_then(|v| v.as_str())
+            .map(String::from);
         m.run.runtime = Some("rust".into());
         m.run.command = vec![format!("target/release/{name}")];
         return Ok(m);
     }
     if let Ok(gomod) = std::fs::read_to_string(dir.join("go.mod")) {
-        let module = gomod.lines().find_map(|l| l.strip_prefix("module ")).unwrap_or(fallback_name).trim();
+        let module = gomod
+            .lines()
+            .find_map(|l| l.strip_prefix("module "))
+            .unwrap_or(fallback_name)
+            .trim();
         let bin = module.rsplit('/').next().unwrap_or("app").to_string();
         m.package.name = sanitize_name(&bin);
         m.run.runtime = Some("go".into());
-        m.install.steps = Some(vec![argv(&["go", "build", "-o", &format!(".gitport/bin/{bin}"), "."])]);
+        m.install.steps = Some(vec![argv(&[
+            "go",
+            "build",
+            "-o",
+            &format!(".gitport/bin/{bin}"),
+            ".",
+        ])]);
         m.run.command = vec![format!(".gitport/bin/{bin}")];
         return Ok(m);
     }

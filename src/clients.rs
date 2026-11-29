@@ -59,15 +59,23 @@ impl ClientDef {
     /// Installed = its user config file, or the directory holding it, exists.
     pub fn detected(&self) -> bool {
         self.config_path(Scope::User, Path::new("."))
-            .map(|p| p.exists() || p.parent().is_some_and(|d| d.exists() && d != dirs::home_dir().unwrap_or_default()))
+            .map(|p| {
+                p.exists()
+                    || p.parent()
+                        .is_some_and(|d| d.exists() && d != dirs::home_dir().unwrap_or_default())
+            })
             .unwrap_or(false)
     }
 }
 
 fn expand(p: &str) -> PathBuf {
     let home = dirs::home_dir().unwrap_or_default();
-    let xdg = std::env::var("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|_| home.join(".config"));
-    let appdata = std::env::var("APPDATA").map(PathBuf::from).unwrap_or_else(|_| home.join("AppData/Roaming"));
+    let xdg = std::env::var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home.join(".config"));
+    let appdata = std::env::var("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| home.join("AppData/Roaming"));
     let s = p
         .replace("$XDG_CONFIG_HOME", &xdg.display().to_string())
         .replace("$APPDATA", &appdata.display().to_string());
@@ -88,7 +96,9 @@ pub fn all() -> Vec<ClientDef> {
     }
     if let Ok(rd) = std::fs::read_dir(crate::store::home().join("clients")) {
         for e in rd.flatten() {
-            let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+            let Ok(text) = std::fs::read_to_string(e.path()) else {
+                continue;
+            };
             match toml::from_str::<ClientDef>(&text) {
                 Ok(c) => {
                     out.retain(|x| x.id != c.id);
@@ -104,38 +114,66 @@ pub fn all() -> Vec<ClientDef> {
 
 pub fn find(id: &str) -> Result<ClientDef> {
     all().into_iter().find(|c| c.id == id).with_context(|| {
-        format!("unknown agent client {id:?}; known: {}", all().iter().map(|c| c.id.clone()).collect::<Vec<_>>().join(", "))
+        format!(
+            "unknown agent client {id:?}; known: {}",
+            all()
+                .iter()
+                .map(|c| c.id.clone())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     })
 }
 
 pub fn gitport_exe() -> String {
-    std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).map(|p| p.display().to_string()).unwrap_or_else(|| "gitport".into())
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.canonicalize().ok())
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| "gitport".into())
 }
 
 fn entry_json(c: &ClientDef, args: &[String]) -> serde_json::Value {
     let mut m = serde_json::Map::new();
     for (k, v) in &c.entry_extra {
-        m.insert(k.clone(), serde_json::to_value(v).unwrap_or(serde_json::Value::Null));
+        m.insert(
+            k.clone(),
+            serde_json::to_value(v).unwrap_or(serde_json::Value::Null),
+        );
     }
     m.insert("command".into(), gitport_exe().into());
-    m.insert("args".into(), args.iter().cloned().collect::<Vec<_>>().into());
+    m.insert("args".into(), args.to_vec().into());
     serde_json::Value::Object(m)
 }
 
 fn is_ours(v: &serde_json::Value) -> bool {
-    v["command"].as_str().is_some_and(|c| c.ends_with("gitport") || c.ends_with("gitport.exe"))
+    v["command"]
+        .as_str()
+        .is_some_and(|c| c.ends_with("gitport") || c.ends_with("gitport.exe"))
 }
 
 fn backup(path: &Path) {
-    let b = path.with_extension(format!("{}.gitport.bak", path.extension().and_then(|e| e.to_str()).unwrap_or("")));
+    let b = path.with_extension(format!(
+        "{}.gitport.bak",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("")
+    ));
     if path.exists() && !b.exists() {
         let _ = std::fs::copy(path, b);
     }
 }
 
 /// Add (or replace) server `name` in client `c`'s config. Returns the file written.
-pub fn wire(c: &ClientDef, scope: Scope, project_root: &Path, name: &str, args: &[String], force: bool) -> Result<PathBuf> {
-    let path = c.config_path(scope, project_root).with_context(|| format!("{} has no {scope:?}-scope config", c.name))?;
+pub fn wire(
+    c: &ClientDef,
+    scope: Scope,
+    project_root: &Path,
+    name: &str,
+    args: &[String],
+    force: bool,
+) -> Result<PathBuf> {
+    let path = c
+        .config_path(scope, project_root)
+        .with_context(|| format!("{} has no {scope:?}-scope config", c.name))?;
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }
@@ -146,16 +184,27 @@ pub fn wire(c: &ClientDef, scope: Scope, project_root: &Path, name: &str, args: 
             let mut root: serde_json::Value = if text.trim().is_empty() {
                 serde_json::json!({})
             } else {
-                serde_json::from_str(&text).with_context(|| format!("{} is not valid JSON (comments are not supported yet)", path.display()))?
+                serde_json::from_str(&text).with_context(|| {
+                    format!(
+                        "{} is not valid JSON (comments are not supported yet)",
+                        path.display()
+                    )
+                })?
             };
             let mut cur = &mut root;
             for k in &c.servers_key {
                 if !cur.is_object() {
                     bail!("{}: `{k}` is not an object", path.display());
                 }
-                cur = cur.as_object_mut().unwrap().entry(k.clone()).or_insert_with(|| serde_json::json!({}));
+                cur = cur
+                    .as_object_mut()
+                    .unwrap()
+                    .entry(k.clone())
+                    .or_insert_with(|| serde_json::json!({}));
             }
-            let map = cur.as_object_mut().with_context(|| format!("{}: server map is not an object", path.display()))?;
+            let map = cur
+                .as_object_mut()
+                .with_context(|| format!("{}: server map is not an object", path.display()))?;
             if let Some(existing) = map.get(name) {
                 if !is_ours(existing) && !force {
                     bail!("{} already has a server named {name:?} not managed by gitport (use --name or --force)", path.display());
@@ -165,19 +214,29 @@ pub fn wire(c: &ClientDef, scope: Scope, project_root: &Path, name: &str, args: 
             serde_json::to_string_pretty(&root)? + "\n"
         }
         "toml" => {
-            let mut doc: toml_edit::DocumentMut = text.parse().with_context(|| format!("{} is not valid TOML", path.display()))?;
+            let mut doc: toml_edit::DocumentMut = text
+                .parse()
+                .with_context(|| format!("{} is not valid TOML", path.display()))?;
             let mut table = doc.as_table_mut();
             for k in &c.servers_key {
                 let item = table.entry(k).or_insert(toml_edit::table());
                 if let Some(t) = item.as_table_mut() {
                     t.set_implicit(true);
                 }
-                table = item.as_table_mut().with_context(|| format!("{}: `{k}` is not a table", path.display()))?;
+                table = item
+                    .as_table_mut()
+                    .with_context(|| format!("{}: `{k}` is not a table", path.display()))?;
             }
             if let Some(existing) = table.get(name).and_then(|i| i.as_table()) {
-                let ours = existing.get("command").and_then(|v| v.as_str()).is_some_and(|c| c.ends_with("gitport"));
+                let ours = existing
+                    .get("command")
+                    .and_then(|v| v.as_str())
+                    .is_some_and(|c| c.ends_with("gitport"));
                 if !ours && !force {
-                    bail!("{} already has a server named {name:?} not managed by gitport", path.display());
+                    bail!(
+                        "{} already has a server named {name:?} not managed by gitport",
+                        path.display()
+                    );
                 }
             }
             let mut t = toml_edit::Table::new();
@@ -202,7 +261,9 @@ pub fn wire(c: &ClientDef, scope: Scope, project_root: &Path, name: &str, args: 
 }
 
 pub fn unwire(c: &ClientDef, path: &Path, name: &str) -> Result<bool> {
-    let Ok(text) = std::fs::read_to_string(path) else { return Ok(false) };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Ok(false);
+    };
     match c.format.as_str() {
         "json" => {
             let mut root: serde_json::Value = serde_json::from_str(&text)?;
@@ -246,7 +307,15 @@ mod tests {
     fn embedded_clients_parse() {
         let all = all();
         assert!(all.len() >= 7, "{}", all.len());
-        for id in ["claude-code", "claude-desktop", "cursor", "vscode", "windsurf", "codex", "gemini-cli"] {
+        for id in [
+            "claude-code",
+            "claude-desktop",
+            "cursor",
+            "vscode",
+            "windsurf",
+            "codex",
+            "gemini-cli",
+        ] {
             assert!(all.iter().any(|c| c.id == id), "missing {id}");
         }
     }
@@ -256,13 +325,32 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let vs = find("vscode").unwrap();
         std::fs::create_dir_all(d.path().join(".vscode")).unwrap();
-        std::fs::write(d.path().join(".vscode/mcp.json"), r#"{"servers":{"other":{"command":"x"}},"inputs":[]}"#).unwrap();
-        let p = wire(&vs, Scope::Project, d.path(), "git", &["run".into(), "git".into()], false).unwrap();
-        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        std::fs::write(
+            d.path().join(".vscode/mcp.json"),
+            r#"{"servers":{"other":{"command":"x"}},"inputs":[]}"#,
+        )
+        .unwrap();
+        let p = wire(
+            &vs,
+            Scope::Project,
+            d.path(),
+            "git",
+            &["run".into(), "git".into()],
+            false,
+        )
+        .unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
         assert_eq!(v["servers"]["git"]["type"], "stdio");
         assert_eq!(v["servers"]["git"]["args"][1], "git");
-        assert_eq!(v["servers"]["other"]["command"], "x", "existing entries preserved");
-        assert!(wire(&vs, Scope::Project, d.path(), "other", &[], false).is_err(), "won't clobber foreign entries");
+        assert_eq!(
+            v["servers"]["other"]["command"], "x",
+            "existing entries preserved"
+        );
+        assert!(
+            wire(&vs, Scope::Project, d.path(), "other", &[], false).is_err(),
+            "won't clobber foreign entries"
+        );
         assert!(unwire(&vs, &p, "git").unwrap());
 
         let codex = ClientDef {
@@ -271,13 +359,27 @@ mod tests {
             format: "toml".into(),
             servers_key: vec!["mcp_servers".into()],
             entry_extra: Default::default(),
-            paths: Paths { project: Some("config.toml".into()), ..Default::default() },
+            paths: Paths {
+                project: Some("config.toml".into()),
+                ..Default::default()
+            },
             docs: None,
         };
         std::fs::write(d.path().join("config.toml"), "model = \"x\" # keep me\n").unwrap();
-        let p = wire(&codex, Scope::Project, d.path(), "git", &["run".into(), "git".into()], false).unwrap();
+        let p = wire(
+            &codex,
+            Scope::Project,
+            d.path(),
+            "git",
+            &["run".into(), "git".into()],
+            false,
+        )
+        .unwrap();
         let t = std::fs::read_to_string(&p).unwrap();
-        assert!(t.contains("# keep me") && t.contains("[mcp_servers.git]"), "{t}");
+        assert!(
+            t.contains("# keep me") && t.contains("[mcp_servers.git]"),
+            "{t}"
+        );
         assert!(unwire(&codex, &p, "git").unwrap());
     }
 }
