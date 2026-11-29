@@ -1,0 +1,1 @@
+{ "valid": true, "score": 30, "grade": "C", "reasons": ["install-net-unrestricted", "net-host", "write-workspace"] }

@@ -1,0 +1,8 @@
+id = "cursor"
+name = "Cursor"
+format = "json"
+servers_key = ["mcpServers"]
+docs = "https://docs.cursor.com/context/model-context-protocol"
+[paths]
+user = "~/.cursor/mcp.json"
+project = ".cursor/mcp.json"

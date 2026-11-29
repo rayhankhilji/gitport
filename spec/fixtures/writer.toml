@@ -1,0 +1,13 @@
+schema = 1
+[package]
+name = "refactor-bot"
+kind = "workflow"
+[run]
+runtime = "python"
+command = ["python3", "-m", "refactor_bot"]
+[install]
+net = ["*"]
+[ports]
+net = ["*.github.com", "registry.npmjs.org:443"]
+read = ["$WORKSPACE"]
+write = ["./src"]

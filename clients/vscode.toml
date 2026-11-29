@@ -1,0 +1,11 @@
+id = "vscode"
+name = "VS Code (Copilot)"
+format = "json"
+servers_key = ["servers"]
+entry_extra = { type = "stdio" }
+docs = "https://code.visualstudio.com/docs/copilot/chat/mcp-servers"
+[paths]
+user_macos = "~/Library/Application Support/Code/User/mcp.json"
+user_linux = "$XDG_CONFIG_HOME/Code/User/mcp.json"
+user_windows = "$APPDATA/Code/User/mcp.json"
+project = ".vscode/mcp.json"

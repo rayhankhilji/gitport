@@ -1,0 +1,7 @@
+id = "codex"
+name = "OpenAI Codex CLI"
+format = "toml"
+servers_key = ["mcp_servers"]
+docs = "https://github.com/openai/codex/blob/main/docs/config.md"
+[paths]
+user = "~/.codex/config.toml"

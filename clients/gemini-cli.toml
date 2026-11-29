@@ -1,0 +1,8 @@
+id = "gemini-cli"
+name = "Gemini CLI"
+format = "json"
+servers_key = ["mcpServers"]
+docs = "https://github.com/google-gemini/gemini-cli"
+[paths]
+user = "~/.gemini/settings.json"
+project = ".gemini/settings.json"

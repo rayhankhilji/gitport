@@ -1,0 +1,8 @@
+schema = 1
+[package]
+name = "web-mcp"
+kind = "mcp-server"
+[run]
+runtime = "node"
+command = ["node", "server.js"]
+transport = "http"

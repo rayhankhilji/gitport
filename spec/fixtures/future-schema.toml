@@ -1,0 +1,5 @@
+schema = 2
+[package]
+name = "from-the-future"
+[run]
+command = ["x"]

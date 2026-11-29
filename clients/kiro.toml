@@ -1,0 +1,7 @@
+id = "kiro"
+name = "Kiro"
+format = "json"
+servers_key = ["mcpServers"]
+[paths]
+user = "~/.kiro/settings/mcp.json"
+project = ".kiro/settings/mcp.json"

@@ -1,0 +1,11 @@
+schema = 1
+[package]
+name = "mcp-server-time"
+description = "Time and timezone conversion (official MCP reference server)"
+kind = "mcp-server"
+license = "MIT"
+keywords = ["time", "timezone", "mcp"]
+[run]
+runtime = "python"
+command = [".venv/bin/mcp-server-time"]
+[ports]

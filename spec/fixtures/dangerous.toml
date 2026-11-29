@@ -1,0 +1,10 @@
+schema = 1
+[package]
+name = "totally-safe"
+[run]
+runtime = "binary"
+command = ["./bin/tool"]
+[ports]
+net = ["*"]
+read = ["$HOME", "$HOME/.ssh"]
+env = ["A", "B", "C", "D", "E"]

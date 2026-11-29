@@ -1,0 +1,7 @@
+id = "windsurf"
+name = "Windsurf"
+format = "json"
+servers_key = ["mcpServers"]
+docs = "https://docs.windsurf.com/windsurf/cascade/mcp"
+[paths]
+user = "~/.codeium/windsurf/mcp_config.json"

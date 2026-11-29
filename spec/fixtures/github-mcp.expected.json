@@ -1,0 +1,1 @@
+{ "valid": true, "score": 10, "grade": "B", "reasons": ["env-secret", "net-host"] }

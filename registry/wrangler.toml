@@ -1,0 +1,30 @@
+name = "gitport-registry"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Custom domain for production. Uncomment after the gitport.works zone is
+# active on your Cloudflare account (see README.md, "Attach gitport.works").
+# routes = [
+#   { pattern = "gitport.works", custom_domain = true },
+#   { pattern = "www.gitport.works", custom_domain = true },
+# ]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gitport"
+database_id = "REPLACE_ME"          # output of: npx wrangler d1 create gitport
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 */6 * * *"]            # crawler: every 6 hours
+
+[vars]
+CRAWL_LIMIT = "8"                   # new repos from GitHub code search per cron run
+REFRESH_LIMIT = "4"                 # stale indexed packages refreshed per cron run
+
+[observability]
+enabled = true
+
+# Secrets (never put these in this file):
+#   npx wrangler secret put GITHUB_TOKEN   # optional for /reindex, required for the crawler
+#   npx wrangler secret put ADMIN_TOKEN    # protects POST /api/v1/admin/overlays

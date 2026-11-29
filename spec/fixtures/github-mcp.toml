@@ -1,0 +1,15 @@
+schema = 1
+[package]
+name = "github-mcp"
+kind = "mcp-server"
+description = "GitHub tools for agents"
+[run]
+runtime = "node"
+command = ["node", "dist/index.js"]
+[ports]
+net = ["api.github.com"]
+read = ["$WORKSPACE"]
+env = ["GITHUB_TOKEN"]
+[secrets.GITHUB_TOKEN]
+description = "GitHub token"
+required = true

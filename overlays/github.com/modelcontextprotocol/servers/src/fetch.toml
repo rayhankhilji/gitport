@@ -1,0 +1,12 @@
+schema = 1
+[package]
+name = "mcp-server-fetch"
+description = "Fetch web pages and convert them to markdown (official MCP reference server)"
+kind = "mcp-server"
+license = "MIT"
+keywords = ["web", "fetch", "mcp"]
+[run]
+runtime = "python"
+command = [".venv/bin/mcp-server-fetch"]
+[ports]
+net = ["*"]   # fetches arbitrary URLs by design

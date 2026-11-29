@@ -1,0 +1,15 @@
+# Curated overlay: the official Git MCP server has no gitport.toml yet.
+schema = 1
+[package]
+name = "mcp-server-git"
+description = "Read, search and manipulate Git repositories (official MCP reference server)"
+kind = "mcp-server"
+license = "MIT"
+keywords = ["git", "mcp"]
+[run]
+runtime = "python"
+command = [".venv/bin/mcp-server-git"]
+[ports]
+read = ["$WORKSPACE"]
+write = ["$WORKSPACE"]
+exec = ["git"]

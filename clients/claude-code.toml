@@ -1,0 +1,9 @@
+id = "claude-code"
+name = "Claude Code"
+format = "json"
+servers_key = ["mcpServers"]
+entry_extra = { type = "stdio" }
+docs = "https://docs.claude.com/en/docs/claude-code/mcp"
+[paths]
+user = "~/.claude.json"
+project = ".mcp.json"

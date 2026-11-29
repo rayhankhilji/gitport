@@ -1,0 +1,6 @@
+schema = 1
+[package]
+name = "hello"
+[run]
+runtime = "shell"
+command = ["./hello.sh"]

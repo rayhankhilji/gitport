@@ -1,0 +1,50 @@
+[package]
+name = "gitport"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Sandboxed package manager and runtime for AI agent tools: install any Git repo (MCP servers, CLIs, workflows) with declared permission ports."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rayhankhilji/gitport"
+homepage = "https://gitport.works"
+keywords = ["agents", "mcp", "sandbox", "package-manager", "ai"]
+categories = ["command-line-utilities", "development-tools"]
+readme = "README.md"
+exclude = ["registry/", "npm/", ".github/"]
+
+[[bin]]
+name = "gitport"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "0.8"
+toml_edit = "0.22"
+sha2 = "0.10"
+hex = "0.4"
+dirs = "5"
+which = "6"
+ureq = { version = "2", features = ["json"] }
+owo-colors = "4"
+rpassword = "7"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust", "vendored"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "z"

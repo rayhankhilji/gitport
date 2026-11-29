@@ -1,0 +1,6 @@
+id = "lmstudio"
+name = "LM Studio"
+format = "json"
+servers_key = ["mcpServers"]
+[paths]
+user = "~/.lmstudio/mcp.json"

@@ -1,0 +1,1 @@
+{ "valid": true, "score": 160, "grade": "F", "reasons": ["credential-path", "env-secret", "net-unrestricted", "opaque-runtime", "read-home"] }
