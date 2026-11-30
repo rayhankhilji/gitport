@@ -7,7 +7,7 @@
 //! Syscall numbers were checked against the kernel UAPI headers for both architectures.
 
 /// (name, x86_64 number, aarch64 number); `None` = syscall doesn't exist on that arch.
-const DENY: &[(&str, Option<u32>, Option<u32>)] = &[
+const DENY: &[DenyRow] = &[
     ("ptrace", Some(101), Some(117)),
     ("process_vm_readv", Some(310), Some(270)),
     ("process_vm_writev", Some(311), Some(271)),
@@ -59,6 +59,9 @@ const DENY: &[(&str, Option<u32>, Option<u32>)] = &[
     ("uselib", Some(134), None),
 ];
 
+type Insn = (u16, u8, u8, u32);
+type DenyRow = (&'static str, Option<u32>, Option<u32>);
+
 const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
 const AUDIT_ARCH_AARCH64: u32 = 0xc000_00b7;
 const LD_W_ABS: u16 = 0x20; // BPF_LD | BPF_W | BPF_ABS
@@ -100,12 +103,13 @@ pub fn program(arch: Arch) -> Vec<u8> {
             DENY.iter().filter_map(|d| d.2).collect(),
         ),
     };
-    let mut ins: Vec<(u16, u8, u8, u32)> = vec![];
     // Wrong architecture (e.g. 32-bit compat syscalls, which would bypass the numbers below): deny.
-    ins.push((LD_W_ABS, 0, 0, 4)); // seccomp_data.arch
-    ins.push((JEQ_K, 1, 0, audit));
-    ins.push((RET_K, 0, 0, RET_EPERM));
-    ins.push((LD_W_ABS, 0, 0, 0)); // seccomp_data.nr
+    let mut ins: Vec<Insn> = vec![
+        (LD_W_ABS, 0, 0, 4), // seccomp_data.arch
+        (JEQ_K, 1, 0, audit),
+        (RET_K, 0, 0, RET_EPERM),
+        (LD_W_ABS, 0, 0, 0), // seccomp_data.nr
+    ];
     if arch == Arch::X86_64 {
         // x32 ABI syscalls carry bit 30; deny them wholesale.
         ins.push((JGE_K, 0, 1, X32_SYSCALL_BIT));
@@ -137,7 +141,7 @@ mod tests {
 
     /// Tiny classic-BPF interpreter covering the opcodes we emit, to test the jump arithmetic.
     fn eval(prog: &[u8], arch: u32, nr: u32) -> u32 {
-        let ins: Vec<(u16, u8, u8, u32)> = prog
+        let ins: Vec<Insn> = prog
             .chunks(8)
             .map(|c| {
                 (
@@ -165,11 +169,10 @@ mod tests {
     #[test]
     fn denies_listed_allows_rest() {
         for arch in [Arch::X86_64, Arch::Aarch64] {
-            let (audit, col): (u32, fn(&(&str, Option<u32>, Option<u32>)) -> Option<u32>) =
-                match arch {
-                    Arch::X86_64 => (AUDIT_ARCH_X86_64, |d| d.1),
-                    Arch::Aarch64 => (AUDIT_ARCH_AARCH64, |d| d.2),
-                };
+            let (audit, col): (u32, fn(&DenyRow) -> Option<u32>) = match arch {
+                Arch::X86_64 => (AUDIT_ARCH_X86_64, |d| d.1),
+                Arch::Aarch64 => (AUDIT_ARCH_AARCH64, |d| d.2),
+            };
             let p = program(arch);
             for d in DENY {
                 if let Some(nr) = col(d) {
