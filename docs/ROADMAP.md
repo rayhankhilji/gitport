@@ -13,7 +13,7 @@
 
 ## v0.2 — hardening and reach
 - [ ] Verify Seatbelt profile across macOS versions; narrow `mach-lookup` to a known list
-- [ ] seccomp filter for bwrap (block `ptrace`, `keyctl`, `bpf`, `mount`…)
+- [x] seccomp filter for bwrap (49 syscalls: ptrace, mount, bpf, keyctl, unshare, io_uring, kernel modules…)
 - [ ] Landlock fallback when user namespaces are disabled
 - [ ] CPU/memory limits (cgroups / `ulimit`)
 - [ ] `http` transport MCP servers (sandboxed port forwarding)

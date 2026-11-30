@@ -38,6 +38,7 @@ keyring = { version = "3", features = ["apple-native"] }
 keyring = { version = "3", features = ["windows-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 keyring = { version = "3", features = ["linux-native-sync-persistent", "crypto-rust", "vendored"] }
 
 [dev-dependencies]

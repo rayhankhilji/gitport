@@ -708,6 +708,7 @@ dependencies = [
  "dirs",
  "hex",
  "keyring",
+ "libc",
  "owo-colors",
  "rpassword",
  "serde",

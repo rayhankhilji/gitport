@@ -14,6 +14,7 @@
 pub mod bwrap;
 pub mod docker;
 pub mod seatbelt;
+pub mod seccomp;
 pub mod wasm;
 
 use crate::manifest::Manifest;

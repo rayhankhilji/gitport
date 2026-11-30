@@ -27,6 +27,7 @@ touch "\$GITPORT_WORKSPACE/new" 2>/dev/null && echo "write=ALLOWED" || echo "wri
 echo "token=\${PROBE_TOKEN:-unset} other=\${OTHER_SECRET:-unset}"
 echo "allowed=\$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 https://example.com || true)"
 echo "blocked=\$(curl -s -o /dev/null -w '%{http_connect}' --max-time 15 https://github.com || true)"
+echo "nested_ns=\$(unshare -U true 2>/dev/null && echo ALLOWED || echo DENIED)"
 echo "direct=\$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 5 https://1.1.1.1 || true)"
 SH
 OUT="$(PROBE_TOKEN=tok OTHER_SECRET=leak "$G" run "$W/pkg" -w "$W/ws" --yes 2>/dev/null)"
@@ -40,5 +41,6 @@ check "token=tok other=unset"
 check "allowed=200"
 check "blocked=403"
 check "direct=000"
+check "nested_ns=DENIED"
 rm -rf "$W"
 [ "$fail" = 0 ] && echo "e2e: all sandbox boundaries hold" || exit 1

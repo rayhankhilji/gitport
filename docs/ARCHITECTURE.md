@@ -61,7 +61,7 @@ What makes this a real boundary rather than a hint:
 
 | backend  | filesystem | network none | network allowlist | notes |
 |----------|-----------|--------------|-------------------|-------|
-| bwrap    | enforced  | enforced     | enforced          | user/pid/ipc/uts/net namespaces, `--new-session`, `--die-with-parent` |
+| bwrap    | enforced  | enforced     | enforced          | user/pid/ipc/uts/net namespaces, seccomp deny list (EPERM), `--new-session`, `--die-with-parent` |
 | seatbelt | enforced  | enforced     | enforced          | deny-default SBPL; system paths readable; `mach-lookup` allowed broadly (tighten in v0.2) |
 | docker   | enforced  | enforced     | Linux: enforced; else advisory | `--cap-drop=ALL`, `no-new-privileges`, pids limit, runs as your uid |
 | wasm     | enforced (read-only not distinguished) | enforced | unsupported | wasmtime CLI, WASI preopens |
@@ -75,8 +75,10 @@ Protects against a tool that **reads secrets** (`~/.ssh`, `~/.aws`, `.env` outsi
 own** (`gitport mcp` refuses anything above `agent_max_grade`, default B, and inferred manifests).
 
 Not yet covered: kernel exploits (use the Docker or remote backend for untrusted code; Firecracker
-is on the roadmap), data exfiltration *to an allowed host*, resource exhaustion (Docker sets a
-pids limit; others don't yet), and seccomp syscall filtering on bwrap.
+is on the roadmap), data exfiltration *to an allowed host*, and resource exhaustion (Docker sets a
+pids limit; others don't yet). On bwrap, a seccomp deny list blocks 49 high-risk syscalls
+(ptrace, mount APIs, bpf, keyctl, unshare/setns, io_uring, kernel modules, clock changes, x32 and
+foreign-arch syscalls); `GITPORT_SECCOMP=off` disables it for debugging.
 
 ## Risk score
 

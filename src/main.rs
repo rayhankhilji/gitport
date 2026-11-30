@@ -674,6 +674,12 @@ fn cmd_explain(reference: &str, backend: Option<&str>, workspace: Option<PathBuf
         _ => sandbox::NetSetup::TcpProxy(18080),
     };
     println!("# backend: {}   network: {:?}", b.name(), spec.net);
+    if b.name() == "bwrap" && std::env::var("GITPORT_SECCOMP").map_or(true, |v| v != "off") {
+        println!(
+            "# seccomp denies (EPERM): {}",
+            sandbox::seccomp::denied_names().join(" ")
+        );
+    }
     if b.name() == "seatbelt" {
         println!(
             "# Seatbelt profile:\n{}",

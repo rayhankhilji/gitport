@@ -139,10 +139,35 @@ impl Backend for Bwrap {
             shim.extend(argv);
             argv = shim;
         }
+        if let Some(fd) = seccomp_fd(s)? {
+            a.extend(["--seccomp".into(), fd.to_string()]);
+        }
         a.extend(["--chdir".into(), s.cwd.display().to_string(), "--".into()]);
         a.extend(argv);
         c.args(a).env_clear().envs(&s.env);
         apply_proxy_env(&mut c, net);
         Ok(c)
     }
+}
+
+/// Write the seccomp program to a file in the run's temp dir and hand bwrap an inheritable fd.
+/// Disable with `GITPORT_SECCOMP=off` (e.g. to debug a tool that needs a denied syscall).
+fn seccomp_fd(s: &Spec) -> Result<Option<i32>> {
+    use std::os::fd::IntoRawFd;
+    if std::env::var("GITPORT_SECCOMP").is_ok_and(|v| v == "off") {
+        return Ok(None);
+    }
+    let Some(arch) = super::seccomp::Arch::host() else {
+        return Ok(None);
+    };
+    let path = s.tmp.join(format!("seccomp-{}.bpf", std::process::id()));
+    std::fs::write(&path, super::seccomp::program(arch))?;
+    let fd = std::fs::File::open(&path)?.into_raw_fd();
+    let _ = std::fs::remove_file(&path); // the open fd keeps the data alive
+                                         // SAFETY: plain fcntl on an fd we own; clears FD_CLOEXEC so bwrap inherits it. The fd is
+                                         // intentionally leaked: the parent only waits for the child and then exits.
+    if unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } != 0 {
+        bail!("fcntl on seccomp fd failed");
+    }
+    Ok(Some(fd))
 }
