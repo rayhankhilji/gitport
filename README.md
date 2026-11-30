@@ -48,6 +48,7 @@ cargo install gitport                                 # or from source
 | `gitport info <ref>` | ports, risk and install steps, without installing |
 | `gitport explain <ref>` | print the exact `bwrap` command / Seatbelt profile used |
 | `gitport list` / `remove <name>` | manage installs (remove also un-wires clients) |
+| `gitport outdated` / `update [name]` | check upstream; updates that ask for new ports show a diff and need re-approval |
 | `gitport secret set NAME` | store a secret in the OS keychain |
 | `gitport init` / `validate` | write and check a `gitport.toml` for your own repo |
 | `gitport publish` | ask gitport.works to index your repo |

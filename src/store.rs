@@ -63,6 +63,9 @@ pub struct Installed {
     pub installed_at: u64,
     #[serde(default)]
     pub backend: Option<String>,
+    /// What the user asked for (e.g. `gh:o/r@v1.2`, `@ns/name`); `update` re-resolves it.
+    #[serde(default)]
+    pub reference: Option<String>,
     /// Extra ports the user granted on top of the manifest.
     #[serde(default, skip_serializing_if = "Grants::is_empty")]
     pub grants: Grants,

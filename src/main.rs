@@ -103,6 +103,22 @@ enum Cmd {
         #[arg(last = true)]
         args: Vec<String>,
     },
+    /// Show installed packages that have newer commits upstream.
+    Outdated {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Update packages. If an update asks for new permissions, you are shown the diff and asked again.
+    Update {
+        /// Package names (default: all installed)
+        names: Vec<String>,
+        /// Move to a different reference, e.g. --to gh:owner/repo@v2.0 (one package only)
+        #[arg(long)]
+        to: Option<String>,
+        /// Approve new permissions without prompting
+        #[arg(short, long)]
+        yes: bool,
+    },
     /// List installed packages.
     List {
         #[arg(long)]
@@ -262,6 +278,8 @@ fn real_main(cli: Cli) -> Result<i32> {
             run,
             args,
         } => cmd_run(&reference, Some(dir), run, args, v),
+        Cmd::Outdated { json } => cmd_outdated(json),
+        Cmd::Update { names, to, yes } => cmd_update(names, to, yes, v),
         Cmd::List { json } => cmd_list(json),
         Cmd::Remove { name } => cmd_remove(&name),
         Cmd::Info { reference, json } => cmd_info(&reference, json),
@@ -956,4 +974,156 @@ fn cmd_doctor() -> Result<i32> {
     println!("{}  {}", ui::bold("Home"), store::home().display());
     println!("{}  {}", ui::bold("Registry"), registry::base());
     Ok(0)
+}
+
+/// Newest commit the stored reference points at (a pinned SHA or tag simply resolves to itself).
+fn latest_commit(reference: &str) -> Result<String> {
+    match refs::PkgRef::parse(reference)? {
+        r @ refs::PkgRef::Git { .. } => {
+            let rev = match &r {
+                refs::PkgRef::Git { rev, .. } => rev.clone(),
+                _ => None,
+            };
+            fetch::resolve_commit(&r.clone_url().unwrap(), rev.as_deref())
+        }
+        refs::PkgRef::Registry { ns, name, .. } => registry::resolve(&ns, &name)?
+            .commit
+            .context("registry did not return a commit"),
+        refs::PkgRef::Local(_) => Ok("local".into()),
+    }
+}
+
+fn short(c: &str) -> &str {
+    &c[..c.len().min(12)]
+}
+
+fn cmd_outdated(json: bool) -> Result<i32> {
+    let db = Db::load()?;
+    let mut rows = vec![];
+    for p in db.packages.iter().filter(|p| p.commit != "local") {
+        let reference = p.reference.clone().unwrap_or_else(|| p.id.clone());
+        let latest = latest_commit(&reference);
+        rows.push((p, reference, latest));
+    }
+    if json {
+        let out: Vec<_> = rows
+            .iter()
+            .map(|(p, r, l)| {
+                serde_json::json!({
+                    "name": p.name, "reference": r, "current": p.commit,
+                    "latest": l.as_ref().ok(), "error": l.as_ref().err().map(|e| e.to_string()),
+                    "outdated": l.as_ref().is_ok_and(|l| *l != p.commit),
+                })
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&out)?);
+        return Ok(0);
+    }
+    let mut n = 0;
+    for (p, r, l) in &rows {
+        match l {
+            Ok(l) if *l != p.commit => {
+                n += 1;
+                println!(
+                    "{:<24} {} → {}  {}",
+                    p.name,
+                    short(&p.commit),
+                    short(l),
+                    ui::dim(r)
+                );
+            }
+            Ok(_) => println!("{:<24} {}", p.name, ui::dim("up to date")),
+            Err(e) => println!(
+                "{:<24} {}",
+                p.name,
+                ui::dim(&format!("could not check: {e:#}"))
+            ),
+        }
+    }
+    if n > 0 {
+        eprintln!("\n{n} update(s) available — run `gitport update`");
+    }
+    Ok(0)
+}
+
+fn cmd_update(names: Vec<String>, to: Option<String>, yes: bool, v: bool) -> Result<i32> {
+    let db = Db::load()?;
+    let names: Vec<String> = if names.is_empty() {
+        db.packages
+            .iter()
+            .filter(|p| p.commit != "local")
+            .map(|p| p.name.clone())
+            .collect()
+    } else {
+        names
+    };
+    if to.is_some() && names.len() != 1 {
+        bail!("--to needs exactly one package name");
+    }
+    let mut status = 0;
+    for name in &names {
+        let Some(inst) = db.get(name).cloned() else {
+            ui::warn(&format!("{name} is not installed"));
+            status = 1;
+            continue;
+        };
+        let old = ops::load_installed(&inst)?;
+        let reference = to.clone().unwrap_or_else(|| old.reference.clone());
+        if to.is_none() && latest_commit(&reference).ok().as_deref() == Some(old.commit.as_str()) {
+            eprintln!("{name}: up to date");
+            continue;
+        }
+        let f = fetch::fetch(&refs::PkgRef::parse(&reference)?)?;
+        if !f.validation.is_valid() {
+            ui::warn(&format!(
+                "{name}: new version has an invalid manifest, skipping:\n  {}",
+                f.validation.errors.join("\n  ")
+            ));
+            status = 1;
+            continue;
+        }
+        let mut new = ops::resolve_fetched(f, Some(name));
+        new.grants = old.grants.clone();
+        new.backend = old.backend.clone();
+        let (ro, rn) = (old.risk(), new.risk());
+        let diff = ops::port_diff(&old.manifest, &new.manifest);
+        eprintln!(
+            "\n{}  {} → {}  {} → {}",
+            ui::bold(name),
+            short(&old.commit),
+            short(&new.commit),
+            ui::grade_badge(&ro.grade),
+            ui::grade_badge(&rn.grade)
+        );
+        if diff.is_empty() {
+            eprintln!("  {}", ui::dim("no permission changes"));
+        }
+        for row in &diff {
+            for a in &row.added {
+                eprintln!("  + {:<16}{a}", row.field);
+            }
+            for r in &row.removed {
+                eprintln!("  - {:<16}{}", row.field, ui::dim(r));
+            }
+        }
+        let needs_ok =
+            ops::widens(&diff) || ops::grade_rank(&rn.grade) > ops::grade_rank(&ro.grade);
+        if needs_ok && !yes {
+            if !std::io::stdin().is_terminal() {
+                ui::warn(&format!(
+                    "{name}: update asks for new permissions; re-run interactively or with --yes"
+                ));
+                status = 1;
+                continue;
+            }
+            if !ui::confirm("This update asks for new permissions. Approve?", false) {
+                eprintln!("  skipped {name}");
+                continue;
+            }
+        }
+        ops::install(&new, new.backend.as_deref(), v)?;
+        ops::record(&new, new.backend.as_deref(), inst.clients.clone())?;
+        eprintln!("✔ updated {name}");
+    }
+    Ok(status)
 }

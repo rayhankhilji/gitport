@@ -20,6 +20,7 @@ pub struct Target {
     pub grants: Grants,
     pub backend: Option<String>,
     pub installed: bool,
+    pub reference: String,
 }
 
 impl Target {
@@ -40,6 +41,7 @@ impl Target {
             grants: Grants::default(),
             backend: None,
             installed: false,
+            reference: f.pkg_ref.spec_string(),
         }
     }
 }
@@ -71,6 +73,7 @@ pub fn load_installed(i: &Installed) -> Result<Target> {
         grants: i.grants.clone(),
         backend: i.backend.clone(),
         installed: true,
+        reference: i.reference.clone().unwrap_or_else(|| i.id.clone()),
     })
 }
 
@@ -152,6 +155,7 @@ pub fn record(t: &Target, backend: Option<&str>, clients: Vec<String>) -> Result
         source: t.source.clone(),
         installed_at: store::now(),
         backend: backend.map(String::from),
+        reference: Some(t.reference.clone()),
         grants: t.grants.clone(),
         clients,
     };
@@ -299,4 +303,90 @@ pub fn grade_rank(g: &str) -> u8 {
 
 pub fn resolve_fetched(f: Fetched, name: Option<&str>) -> Target {
     Target::from_fetched(f, name)
+}
+
+/// One changed field between two manifests.
+#[derive(Debug, PartialEq)]
+pub struct DiffRow {
+    pub field: &'static str,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+/// What changed in the permission surface between an installed manifest and a candidate update.
+pub fn port_diff(old: &Manifest, new: &Manifest) -> Vec<DiffRow> {
+    let list = |field: &'static str, a: &[String], b: &[String]| DiffRow {
+        field,
+        added: b.iter().filter(|x| !a.contains(x)).cloned().collect(),
+        removed: a.iter().filter(|x| !b.contains(x)).cloned().collect(),
+    };
+    let scalar = |field: &'static str, a: String, b: String| DiffRow {
+        field,
+        added: if a != b { vec![b.clone()] } else { vec![] },
+        removed: if a != b { vec![a] } else { vec![] },
+    };
+    let (o, n) = (&old.ports, &new.ports);
+    vec![
+        list("network", &o.net, &n.net),
+        list("read", &o.read, &n.read),
+        list("write", &o.write, &n.write),
+        list("secrets/env", &o.env, &n.env),
+        list("runs", &o.exec, &n.exec),
+        list("install network", &old.install_net(), &new.install_net()),
+        scalar("runtime", old.runtime().into(), new.runtime().into()),
+        scalar(
+            "command",
+            old.run.command.join(" "),
+            new.run.command.join(" "),
+        ),
+    ]
+    .into_iter()
+    .filter(|r| !r.added.is_empty() || !r.removed.is_empty())
+    .collect()
+}
+
+/// True if the update asks for anything the user hasn't approved before.
+pub fn widens(diff: &[DiffRow]) -> bool {
+    diff.iter()
+        .any(|r| !matches!(r.field, "runtime" | "command") && !r.added.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn m(net: &[&str], write: &[&str]) -> Manifest {
+        let mut m = Manifest {
+            schema: Some(1),
+            ..Default::default()
+        };
+        m.run.runtime = Some("node".into());
+        m.run.command = vec!["node".into(), "x.js".into()];
+        m.ports.net = net.iter().map(|s| s.to_string()).collect();
+        m.ports.write = write.iter().map(|s| s.to_string()).collect();
+        m
+    }
+
+    #[test]
+    fn diff_detects_widening_only_on_additions() {
+        let old = m(&["api.github.com"], &["$WORKSPACE"]);
+        let same = port_diff(&old, &old);
+        assert!(same.is_empty());
+        let narrower = port_diff(&old, &m(&["api.github.com"], &[]));
+        assert_eq!(narrower[0].removed, vec!["$WORKSPACE"]);
+        assert!(!widens(&narrower));
+        let wider = port_diff(
+            &old,
+            &m(&["api.github.com", "evil.example"], &["$WORKSPACE"]),
+        );
+        assert_eq!(
+            wider[0],
+            DiffRow {
+                field: "network",
+                added: vec!["evil.example".into()],
+                removed: vec![]
+            }
+        );
+        assert!(widens(&wider));
+    }
 }

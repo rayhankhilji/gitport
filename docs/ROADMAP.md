@@ -19,7 +19,8 @@
 - [ ] `http` transport MCP servers (sandboxed port forwarding)
 - [ ] JSONC support for client configs (Zed, VS Code settings.json)
 - [ ] Many more clients and overlays (community PRs)
-- [ ] `gitport update` / `outdated` with diffed port changes ("this update now wants network")
+- [x] `gitport update` / `outdated` with diffed port changes ("this update now wants network")
+- [x] Docker backend verified on Linux (fs, env, egress allowlist via socket bridge, zero capabilities)
 - [ ] Remote: verify boat.dev + agent37 adapters with real keys in CI; add E2B, Daytona, Cloudflare Sandbox; stdio MCP over SSH
 
 ## v0.3 — trust

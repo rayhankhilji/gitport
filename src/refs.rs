@@ -144,6 +144,17 @@ impl PkgRef {
         }
     }
 
+    /// The reference as the user would type it, including a pinned rev/version.
+    pub fn spec_string(&self) -> String {
+        match self {
+            PkgRef::Git { rev: Some(r), .. } => format!("{}@{r}", self.id()),
+            PkgRef::Registry {
+                version: Some(v), ..
+            } => format!("{}@{v}", self.id()),
+            _ => self.id(),
+        }
+    }
+
     pub fn clone_url(&self) -> Option<String> {
         match self {
             PkgRef::Git {
