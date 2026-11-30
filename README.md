@@ -14,7 +14,8 @@ That one command:
 3. shows you exactly what it can touch, its **ports**, plus a risk grade (A–F),
 4. installs it **inside the sandbox** (network limited to the package registry),
 5. stores any API keys in your OS keychain,
-6. wires it into Claude Code, Cursor, VS Code, Codex, Windsurf, Gemini CLI, … as an MCP server.
+6. wires it into Claude Code, Cursor, VS Code, Codex, Windsurf, Zed, Gemini CLI, … as an MCP server,
+   editing their config surgically so your comments and formatting survive.
 
 When your agent starts the tool, it runs `gitport run <name>`, which spawns it in an OS sandbox
 that can see **only** what it declared:

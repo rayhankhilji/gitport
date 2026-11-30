@@ -6,7 +6,7 @@ data-only pull request — no Rust needed. Users can also drop files into `~/.gi
 ```toml
 id = "my-agent"                  # used with --client my-agent
 name = "My Agent"
-format = "json"                  # json | toml
+format = "json"                  # json | jsonc | toml (json edits also tolerate comments)
 servers_key = ["mcpServers"]     # path to the map of servers inside the config file
 entry_extra = { type = "stdio" } # extra static fields added to every server entry
 docs = "https://…"               # where the client documents its MCP config

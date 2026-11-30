@@ -1,0 +1,9 @@
+id = "zed"
+name = "Zed"
+format = "jsonc"
+servers_key = ["context_servers"]
+docs = "https://zed.dev/docs/ai/mcp"
+[paths]
+user = "~/.config/zed/settings.json"
+user_windows = "$APPDATA/Zed/settings.json"
+project = ".zed/settings.json"

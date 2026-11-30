@@ -96,6 +96,7 @@ Identical rules in Rust (`src/manifest.rs`) and TypeScript (`registry/src/manife
 | `src/net.rs` | host rules, egress proxy, in-sandbox shim |
 | `src/ops.rs` | install / record / run (shared by CLI and MCP server) |
 | `src/clients.rs` | data-driven agent client wiring |
+| `src/jsonc.rs` | byte-preserving JSON/JSONC member upsert/remove |
 | `src/secrets.rs` | OS keychain with 0600 file fallback |
 | `src/mcp.rs` | `gitport mcp` server |
 | `src/remote.rs` | remote sandbox providers |

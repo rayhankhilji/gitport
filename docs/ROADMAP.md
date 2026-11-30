@@ -5,7 +5,7 @@
 - [x] CLI: add / run / mount / list / remove / info / explain / init / validate / publish / search / clients / secret / doctor
 - [x] Sandboxes: bubblewrap (enforced egress allowlist), Seatbelt, Docker/Podman, wasmtime
 - [x] Pinned installs, manifest tamper check, OS keychain secrets
-- [x] Data-driven wiring for 9 agent clients
+- [x] Data-driven wiring for 10 agent clients
 - [x] Curated overlays (official git/time/fetch MCP servers)
 - [x] `gitport mcp` with grade-based policy for agent-initiated installs
 - [x] gitport.works registry: API, search, crawler, package pages, install.sh
@@ -17,7 +17,7 @@
 - [ ] Landlock fallback when user namespaces are disabled
 - [ ] CPU/memory limits (cgroups / `ulimit`)
 - [ ] `http` transport MCP servers (sandboxed port forwarding)
-- [ ] JSONC support for client configs (Zed, VS Code settings.json)
+- [x] JSONC support for client configs: surgical edits that keep comments and formatting; Zed client added
 - [ ] Many more clients and overlays (community PRs)
 - [x] `gitport update` / `outdated` with diffed port changes ("this update now wants network")
 - [x] Docker backend verified on Linux (fs, env, egress allowlist via socket bridge, zero capabilities)

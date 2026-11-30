@@ -3,6 +3,7 @@
 mod clients;
 mod fetch;
 mod infer;
+mod jsonc;
 mod manifest;
 mod mcp;
 mod net;

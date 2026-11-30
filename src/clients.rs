@@ -180,38 +180,24 @@ pub fn wire(
     backup(&path);
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     let new_text = match c.format.as_str() {
-        "json" => {
-            let mut root: serde_json::Value = if text.trim().is_empty() {
-                serde_json::json!({})
-            } else {
-                serde_json::from_str(&text).with_context(|| {
-                    format!(
-                        "{} is not valid JSON (comments are not supported yet)",
-                        path.display()
-                    )
-                })?
-            };
-            let mut cur = &mut root;
+        // json and jsonc: surgical edit, so comments and formatting survive
+        "json" | "jsonc" => {
+            let root = crate::jsonc::to_value(&text)
+                .with_context(|| format!("{} is not valid JSON/JSONC", path.display()))?;
+            let mut cur = &root;
             for k in &c.servers_key {
-                if !cur.is_object() {
-                    bail!("{}: `{k}` is not an object", path.display());
+                match cur.get(k) {
+                    Some(v) if v.is_object() => cur = v,
+                    Some(_) => bail!("{}: `{k}` is not an object", path.display()),
+                    None => break,
                 }
-                cur = cur
-                    .as_object_mut()
-                    .unwrap()
-                    .entry(k.clone())
-                    .or_insert_with(|| serde_json::json!({}));
             }
-            let map = cur
-                .as_object_mut()
-                .with_context(|| format!("{}: server map is not an object", path.display()))?;
-            if let Some(existing) = map.get(name) {
+            if let Some(existing) = cur.get(name) {
                 if !is_ours(existing) && !force {
                     bail!("{} already has a server named {name:?} not managed by gitport (use --name or --force)", path.display());
                 }
             }
-            map.insert(name.to_string(), entry_json(c, args));
-            serde_json::to_string_pretty(&root)? + "\n"
+            crate::jsonc::upsert(&text, &c.servers_key, name, &entry_json(c, args))?
         }
         "toml" => {
             let mut doc: toml_edit::DocumentMut = text
@@ -265,21 +251,13 @@ pub fn unwire(c: &ClientDef, path: &Path, name: &str) -> Result<bool> {
         return Ok(false);
     };
     match c.format.as_str() {
-        "json" => {
-            let mut root: serde_json::Value = serde_json::from_str(&text)?;
-            let mut cur = &mut root;
-            for k in &c.servers_key {
-                match cur.get_mut(k) {
-                    Some(v) => cur = v,
-                    None => return Ok(false),
-                }
+        "json" | "jsonc" => match crate::jsonc::remove(&text, &c.servers_key, name)? {
+            Some(new) => {
+                std::fs::write(path, new)?;
+                Ok(true)
             }
-            let removed = cur.as_object_mut().and_then(|m| m.remove(name)).is_some();
-            if removed {
-                std::fs::write(path, serde_json::to_string_pretty(&root)? + "\n")?;
-            }
-            Ok(removed)
-        }
+            None => Ok(false),
+        },
         "toml" => {
             let mut doc: toml_edit::DocumentMut = text.parse()?;
             let mut table = doc.as_table_mut();
@@ -302,6 +280,46 @@ pub fn unwire(c: &ClientDef, path: &Path, name: &str) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wire_jsonc_keeps_comments() {
+        let d = tempfile::tempdir().unwrap();
+        let zed = find("zed").unwrap();
+        let p = d.path().join("settings.json");
+        let orig = "// my zed settings\n{\n  \"theme\": \"Ayu\", // fav\n}\n";
+        std::fs::write(&p, orig).unwrap();
+        let def = ClientDef {
+            paths: Paths {
+                project: Some("settings.json".into()),
+                ..Default::default()
+            },
+            ..zed
+        };
+        wire(
+            &def,
+            Scope::Project,
+            d.path(),
+            "git",
+            &["run".into(), "git".into()],
+            false,
+        )
+        .unwrap();
+        let t = std::fs::read_to_string(&p).unwrap();
+        assert!(
+            t.contains("// my zed settings") && t.contains("// fav"),
+            "{t}"
+        );
+        assert_eq!(
+            crate::jsonc::to_value(&t).unwrap()["context_servers"]["git"]["args"][0],
+            "run"
+        );
+        assert!(unwire(&def, &p, "git").unwrap());
+        let back = std::fs::read_to_string(&p).unwrap();
+        assert!(
+            back.contains("// fav") && !back.contains("\"git\""),
+            "{back}"
+        );
+    }
 
     #[test]
     fn embedded_clients_parse() {
